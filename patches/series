@@ -268,6 +268,8 @@ helium/core/enable-crlset-compact-serials.patch
 
 helium/core/containers/flag.patch
 
+helium/core/drm-consent.patch
+
 helium/settings/settings-page-icons.patch
 helium/settings/move-search-suggest.patch
 helium/settings/omnibox-suggestions-settings.patch
@@ -296,6 +298,7 @@ helium/settings/sync-setup-contract.patch
 helium/settings/web-push-settings.patch
 helium/settings/ui-density-settings.patch
 helium/settings/simplify-side-panel-position.patch
+helium/settings/drm-settings.patch
 
 helium/ui/layout-constants.patch
 helium/ui/layout-provider.patch
@@ -409,3 +412,5 @@ helium/ui/compact-debugger-warning.patch
 helium/ui/progress-bar.patch
 helium/ui/exclusive-access-bubble.patch
 helium/ui/hide-page-actions-flag.patch
+helium/ui/drm-permission-prompt.patch
+helium/ui/drm-page-info.patch
