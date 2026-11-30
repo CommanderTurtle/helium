@@ -314,6 +314,7 @@ helium/ui/split-view.patch
 helium/ui/frame-radius-helper.patch
 helium/ui/multi-contents-view.patch
 helium/ui/rounded-frame-corners.patch
+helium/ui/rounded-frame-merge-scrollbars.patch
 helium/ui/fix-layout-separators.patch
 helium/ui/multi-contents-drop-target.patch
 helium/ui/fix-customize-side-panel.patch
