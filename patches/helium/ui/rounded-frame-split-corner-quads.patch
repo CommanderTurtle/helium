@@ -1,0 +1,83 @@
+--- a/components/viz/service/display/occlusion_culler.cc
++++ b/components/viz/service/display/occlusion_culler.cc
+@@ -527,6 +527,69 @@ void OcclusionCuller::RemoveOverdrawQuad
+       ++quad;
+     }
+   }
++
++  SplitQuadsAtRoundedCorners(frame);
++}
++
++void OcclusionCuller::SplitQuadsAtRoundedCorners(AggregatedFrame* frame) {
++  for (const auto& pass : frame->render_pass_list) {
++    for (auto quad = pass->quad_list.begin(); quad != pass->quad_list.end();) {
++      const SharedQuadState* sqs = quad->shared_quad_state;
++      const gfx::MaskFilterInfo& mask_filter_info = sqs->mask_filter_info;
++      const gfx::Transform& transform = sqs->quad_to_target_transform;
++      if (quad->material == DrawQuad::Material::kAggregatedRenderPass ||
++          !mask_filter_info.HasRoundedCorners() ||
++          mask_filter_info.HasGradientMask() || sqs->sorting_context_id != 0 ||
++          !Is2dAndRightAngledRotationOrPositiveScaleOrTranslation(transform) ||
++          !transform.IsInvertible()) {
++        ++quad;
++        continue;
++      }
++
++      const gfx::Transform reverse_transform = transform.GetCheckedInverse();
++      cc::Region corners;
++      for (auto corner :
++           {gfx::RRectF::Corner::kUpperLeft, gfx::RRectF::Corner::kUpperRight,
++            gfx::RRectF::Corner::kLowerRight,
++            gfx::RRectF::Corner::kLowerLeft}) {
++        corners.Union(cc::MathUtil::MapEnclosingClippedRect(
++            reverse_transform,
++            gfx::ToEnclosingRect(mask_filter_info.rounded_corner_bounds()
++                                     .CornerBoundingRect(corner))));
++      }
++
++      cc::Region unmasked = quad->visible_rect;
++      unmasked.Subtract(corners);
++      cc::Region masked = quad->visible_rect;
++      masked.Intersect(corners);
++      if (masked.IsEmpty() || unmasked.IsEmpty()) {
++        ++quad;
++        continue;
++      }
++
++      std::vector<gfx::Rect> masked_rects;
++      for (gfx::Rect rect : masked) {
++        masked_rects.push_back(rect);
++      }
++
++      std::vector<gfx::Rect> pieces;
++      if (!ReduceComplexity(unmasked, settings_.quad_split_limit, pieces) ||
++          !CanSplitDrawQuad(*quad, quad->visible_rect.size(), masked_rects)) {
++        ++quad;
++        continue;
++      }
++
++      pieces.insert(pieces.end(), masked_rects.begin(), masked_rects.end());
++      auto new_quad =
++          pass->quad_list.InsertCopyBeforeDrawQuad(quad, pieces.size() - 1);
++      for (const auto& rect : pieces) {
++        new_quad->visible_rect = rect;
++        ++new_quad;
++      }
++
++      quad = new_quad;
++    }
++  }
+ }
+ 
+ bool OcclusionCuller::CanSplitDrawQuad(
+--- a/components/viz/service/display/occlusion_culler.h
++++ b/components/viz/service/display/occlusion_culler.h
+@@ -33,6 +33,8 @@ class VIZ_SERVICE_EXPORT OcclusionCuller
+   void RemoveOverdrawQuads(AggregatedFrame* frame);
+ 
+  private:
++  void SplitQuadsAtRoundedCorners(AggregatedFrame* frame);
++
+   // Decides whether or not a DrawQuad should be split into a more complex
+   // visible region in order to avoid overdraw.
+   bool CanSplitDrawQuad(const DrawQuad* quad,
