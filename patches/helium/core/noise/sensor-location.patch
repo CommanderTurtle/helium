@@ -9,6 +9,14 @@
      "icon_manager.cc",
      "intranet_redirect_detector.cc",
      "memory_details.cc",
+@@ -1462,6 +1464,7 @@ source_set("core") {
+     "//services/device/public/cpp/geolocation",
+     "//services/device/public/cpp/geolocation:buildflags",
+     "//services/metrics",
++    "//third_party/icu",
+     "//ui/base:ozone_buildflags",
+     "//ui/display/util",
+     "//ui/events/blink:blink_features",
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -112,6 +112,7 @@
@@ -68,16 +76,19 @@
       "Randomizes the number of cores returned by "
 --- /dev/null
 +++ b/chrome/browser/helium_noise/helium_sensor_location.cc
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,121 @@
 +// Copyright 2026 The Helium Authors
 +// You can use, redistribute, and/or modify this source code under
 +// the terms of the GPL-3.0 license that can be found in the LICENSE file.
 +
 +#include "chrome/browser/helium_noise/helium_sensor_location.h"
 +
++#include <algorithm>
 +#include <cmath>
++#include <string>
 +
 +#include "base/feature_list.h"
++#include "base/strings/string_util.h"
 +#include "chrome/browser/helium_noise/helium_noise_settings.h"
 +#include "chrome/browser/profiles/profile.h"
 +#include "chrome/common/pref_names.h"
@@ -85,9 +96,41 @@
 +#include "components/prefs/pref_service.h"
 +#include "content/public/browser/browser_context.h"
 +#include "third_party/blink/public/common/features.h"
++#include "third_party/icu/source/common/unicode/localebuilder.h"
++#include "third_party/icu/source/i18n/unicode/timezone.h"
 +#include "url/gurl.h"
 +
 +namespace helium_noise {
++namespace {
++
++// Both defaults are empty. Validate saved prefs too: profiles can be edited
++// outside Settings, and ICU also accepts custom numeric time zone offsets.
++bool IsPresetTimeZone(const std::string& id) {
++  if (id.empty() || id.size() > 255 || !base::IsAsciiAlpha(id.front()) ||
++      id == "Etc/Unknown" || id.find('\0') != std::string::npos) {
++    return false;
++  }
++  UErrorCode status = U_ZERO_ERROR;
++  UBool system = false;
++  icu::UnicodeString canonical;
++  icu::TimeZone::getCanonicalID(icu::UnicodeString::fromUTF8(id), canonical,
++                                system, status);
++  return U_SUCCESS(status) && system;
++}
++
++bool IsPresetLocale(const std::string& tag) {
++  if (tag.empty() || tag.size() > 255 ||
++      !std::ranges::all_of(tag, [](char c) {
++        return c == '-' || base::IsAsciiAlphaNumeric(c);
++      })) {
++    return false;
++  }
++  UErrorCode status = U_ZERO_ERROR;
++  icu::LocaleBuilder().setLanguageTag(tag).build(status);
++  return U_SUCCESS(status);
++}
++
++}  // namespace
 +
 +content::HeliumSensorLocationSettings GetSensorLocationSettings(
 +    content::BrowserContext* browser_context,
@@ -124,6 +167,18 @@
 +      latitude <= 90.0 && longitude >= -180.0 && longitude <= 180.0) {
 +    settings.location = content::HeliumSensorLocationSettings::Location{
 +        latitude, longitude, accuracy};
++    if (CanSetHeliumNoiseForOrigin(origin)) {
++      const auto& timezone =
++          prefs->GetString(prefs::kHeliumNoiseSensorLocationTimezone);
++      const auto& locale =
++          prefs->GetString(prefs::kHeliumNoiseSensorLocationLocale);
++      if (IsPresetTimeZone(timezone)) {
++        settings.timezone = timezone;
++      }
++      if (IsPresetLocale(locale)) {
++        settings.locale = locale;
++      }
++    }
 +  }
 +  return settings;
 +}
@@ -136,6 +191,8 @@
 +  registry->RegisterDoublePref(prefs::kHeliumNoiseSensorLocationLongitude,
 +                               -181.0);
 +  registry->RegisterDoublePref(prefs::kHeliumNoiseSensorLocationAccuracy, -1.0);
++  registry->RegisterStringPref(prefs::kHeliumNoiseSensorLocationTimezone, "");
++  registry->RegisterStringPref(prefs::kHeliumNoiseSensorLocationLocale, "");
 +  registry->RegisterDictionaryPref(prefs::kHeliumNoiseSensorLocationProfiles);
 +  registry->RegisterStringPref(prefs::kHeliumNoiseSensorLocationSelected, "");
 +}
@@ -174,7 +231,7 @@
 +#endif  // CHROME_BROWSER_HELIUM_NOISE_HELIUM_SENSOR_LOCATION_H_
 --- a/chrome/common/pref_names.h
 +++ b/chrome/common/pref_names.h
-@@ -3251,6 +3251,21 @@ inline constexpr char kImportDialogExten
+@@ -3251,6 +3251,25 @@ inline constexpr char kImportDialogExten
  // Whether Helium Noise is enabled globally.
  inline constexpr char kHeliumNoiseEnabled[] = "helium.noise.enabled";
  
@@ -187,6 +244,10 @@
 +    "helium.noise.sensor_location.longitude";
 +inline constexpr char kHeliumNoiseSensorLocationAccuracy[] =
 +    "helium.noise.sensor_location.accuracy";
++inline constexpr char kHeliumNoiseSensorLocationTimezone[] =
++    "helium.noise.sensor_location.timezone";
++inline constexpr char kHeliumNoiseSensorLocationLocale[] =
++    "helium.noise.sensor_location.locale";
 +// Named presets and the current selection.
 +inline constexpr char kHeliumNoiseSensorLocationProfiles[] =
 +    "helium.noise.sensor_location.profiles";
@@ -353,7 +414,7 @@
      "hid_delegate.h",
 --- /dev/null
 +++ b/content/public/browser/helium_sensor_location_settings.h
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,30 @@
 +// Copyright 2026 The Helium Authors
 +// You can use, redistribute, and/or modify this source code under
 +// the terms of the GPL-3.0 license that can be found in the LICENSE file.
@@ -362,6 +423,7 @@
 +#define CONTENT_PUBLIC_BROWSER_HELIUM_SENSOR_LOCATION_SETTINGS_H_
 +
 +#include <optional>
++#include <string>
 +
 +namespace content {
 +
@@ -375,6 +437,9 @@
 +
 +  bool enabled = false;
 +  std::optional<Location> location;
++  // Empty fields leave the corresponding renderer setting untouched.
++  std::string timezone;
++  std::string locale;
 +};
 +
 +}  // namespace content

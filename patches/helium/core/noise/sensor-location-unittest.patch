@@ -16,7 +16,7 @@
  #endif  // BUILDFLAG(ENABLE_EXTENSIONS)
  
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-@@ -312,7 +312,100 @@
+@@ -312,7 +312,183 @@
    content::BrowserTaskEnvironment task_environment_;
    TestingProfile profile_;
  };
@@ -40,6 +40,12 @@
 +  void EnableOverride() {
 +    profile()->GetPrefs()->SetBoolean(prefs::kHeliumNoiseSensorLocationEnabled,
 +                                      true);
++  }
++
++  void SetRegion() {
++    auto* store = profile()->GetPrefs();
++    store->SetString(prefs::kHeliumNoiseSensorLocationTimezone, "Europe/Paris");
++    store->SetString(prefs::kHeliumNoiseSensorLocationLocale, "fr-FR");
 +  }
 +
 + private:
@@ -78,8 +84,77 @@
 +  EXPECT_FALSE(Read(profile()).location);
 +}
 +
++TEST_F(HeliumSensorLocationTest, RegionFieldsRequireAnActiveWebLocation) {
++  auto* store = profile()->GetPrefs();
++  EXPECT_TRUE(
++      store->GetString(prefs::kHeliumNoiseSensorLocationTimezone).empty());
++  EXPECT_TRUE(
++      store->GetString(prefs::kHeliumNoiseSensorLocationLocale).empty());
++  SetRegion();
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLatitude, 0.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLongitude, 0.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationAccuracy, 1.0);
++  auto settings = Read(profile());
++  EXPECT_TRUE(settings.timezone.empty());
++  EXPECT_TRUE(settings.locale.empty());
++
++  EnableOverride();
++  settings = Read(profile());
++  EXPECT_EQ("Europe/Paris", settings.timezone);
++  EXPECT_EQ("fr-FR", settings.locale);
++
++  settings = Read(profile(), GURL("chrome://settings/"));
++  EXPECT_TRUE(settings.timezone.empty());
++  EXPECT_TRUE(settings.locale.empty());
++
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationAccuracy, -1.0);
++  settings = Read(profile());
++  EXPECT_TRUE(settings.enabled);
++  EXPECT_FALSE(settings.location);
++  EXPECT_TRUE(settings.timezone.empty());
++  EXPECT_TRUE(settings.locale.empty());
++
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationAccuracy, 0.0);
++  store->ClearPref(prefs::kHeliumNoiseSensorLocationTimezone);
++  settings = Read(profile());
++  EXPECT_TRUE(settings.location);
++  EXPECT_TRUE(settings.timezone.empty());
++  EXPECT_EQ("fr-FR", settings.locale);
++  store->ClearPref(prefs::kHeliumNoiseSensorLocationLocale);
++  settings = Read(profile());
++  EXPECT_TRUE(settings.location);
++  EXPECT_TRUE(settings.timezone.empty());
++  EXPECT_TRUE(settings.locale.empty());
++}
++
++TEST_F(HeliumSensorLocationTest, RejectsInvalidRegionFieldsIndependently) {
++  EnableOverride();
++  SetRegion();
++  auto* store = profile()->GetPrefs();
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLatitude, 0.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLongitude, 0.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationAccuracy, 0.0);
++
++  for (const char* invalid : {"Outside/Nowhere", "GMT+05:30", "Etc/Unknown",
++                              ""}) {
++    store->SetString(prefs::kHeliumNoiseSensorLocationTimezone, invalid);
++    const auto settings = Read(profile());
++    EXPECT_TRUE(settings.location);
++    EXPECT_TRUE(settings.timezone.empty()) << invalid;
++    EXPECT_EQ("fr-FR", settings.locale);
++  }
++  store->SetString(prefs::kHeliumNoiseSensorLocationTimezone, "UTC");
++  for (const char* invalid : {"en-US-", "fr-FR\r\nInvalid", "en_US", ""}) {
++    store->SetString(prefs::kHeliumNoiseSensorLocationLocale, invalid);
++    const auto settings = Read(profile());
++    EXPECT_EQ("UTC", settings.timezone);
++    EXPECT_TRUE(settings.locale.empty()) << invalid;
++  }
++}
++
 +TEST_F(HeliumSensorLocationTest, PrivateWindowIgnoresRegularProfileAnswers) {
 +  EnableOverride();
++  SetRegion();
 +  auto* store = profile()->GetPrefs();
 +  store->SetDouble(prefs::kHeliumNoiseSensorLocationLatitude, 10.0);
 +  store->SetDouble(prefs::kHeliumNoiseSensorLocationLongitude, -20.0);
@@ -92,10 +167,13 @@
 +  const auto private_settings = Read(private_profile);
 +  EXPECT_FALSE(private_settings.enabled);
 +  EXPECT_FALSE(private_settings.location);
++  EXPECT_TRUE(private_settings.timezone.empty());
++  EXPECT_TRUE(private_settings.locale.empty());
 +}
 +
 +TEST_F(HeliumSensorLocationTest, SiteExceptionKeepsSavedLocationPrivate) {
 +  EnableOverride();
++  SetRegion();
 +  auto* store = profile()->GetPrefs();
 +  store->SetDouble(prefs::kHeliumNoiseSensorLocationLatitude, 10.0);
 +  store->SetDouble(prefs::kHeliumNoiseSensorLocationLongitude, -20.0);
@@ -109,7 +187,12 @@
 +  const auto excepted = Read(profile());
 +  EXPECT_FALSE(excepted.enabled);
 +  EXPECT_FALSE(excepted.location);
-+  EXPECT_TRUE(Read(profile(), GURL("https://other.test/")).location);
++  EXPECT_TRUE(excepted.timezone.empty());
++  EXPECT_TRUE(excepted.locale.empty());
++  const auto other = Read(profile(), GURL("https://other.test/"));
++  EXPECT_TRUE(other.location);
++  EXPECT_EQ("Europe/Paris", other.timezone);
++  EXPECT_EQ("fr-FR", other.locale);
 +}
 +
 +}  // namespace
