@@ -1,0 +1,150 @@
+--- a/chrome/browser/chrome_content_browser_client_unittest.cc
++++ b/chrome/browser/chrome_content_browser_client_unittest.cc
+@@ -5,11 +5,13 @@
+ #include "chrome/browser/chrome_content_browser_client.h"
+ 
+ #include <algorithm>
++#include <cstddef>
+ #include <cstdint>
+ #include <list>
+ #include <map>
+ #include <memory>
+ #include <string_view>
++#include <utility>
+ #include <vector>
+ 
+ #include "ash/webui/camera_app_ui/url_constants.h"
+@@ -139,12 +141,14 @@
+ #include "net/test/cert_test_util.h"
+ #include "net/test/test_data_directory.h"
+ #include "pdf/buildflags.h"
++#include "services/device/public/mojom/sensor.mojom-shared.h"
+ #include "services/network/public/cpp/resource_request.h"
+ #include "services/network/public/mojom/fetch_api.mojom-shared.h"
+ #include "services/network/test/test_network_context.h"
+ #include "services/network/test/test_url_loader_factory.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
++#include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/loader/url_loader_throttle.h"
+ #include "third_party/blink/public/common/storage_key/storage_key.h"
+ #include "third_party/blink/public/common/switches.h"
+@@ -233,7 +237,6 @@
+ #include "extensions/browser/mime_handler/mime_handler_stream_manager.h"
+ #include "extensions/browser/mime_handler/mime_handler_test_helpers.h"
+ #include "extensions/browser/mime_handler/stream_container.h"
+-#include "third_party/blink/public/common/features.h"
+ #endif  // BUILDFLAG(ENABLE_EXTENSIONS)
+ 
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+@@ -312,7 +315,110 @@
+   content::BrowserTaskEnvironment task_environment_;
+   TestingProfile profile_;
+ };
+ 
++namespace {
++
++class HeliumSensorLocationTest : public ChromeContentBrowserClientTest {
++ protected:
++  void SetUp() override {
++    ChromeContentBrowserClientTest::SetUp();
++    features_.InitWithFeatures({blink::features::kHeliumNoise,
++                                blink::features::kHeliumNoiseSensorLocation},
++                               {});
++  }
++
++  auto Read(Profile* context) {
++    return client_.GetHeliumSensorLocationSettings(
++        context, GURL("https://sensors.test/"));
++  }
++
++  void EnableOverride() {
++    profile()->GetPrefs()->SetBoolean(prefs::kHeliumNoiseSensorLocationEnabled,
++                                      true);
++  }
++
++ private:
++  base::test::ScopedFeatureList features_;
++  ChromeContentBrowserClient client_;
++};
++
++TEST_F(HeliumSensorLocationTest, DefaultUsesSystemEvenWithStoredCoordinates) {
++  auto* store = profile()->GetPrefs();
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLatitude, 20.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLongitude, -40.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationAccuracy, 10.0);
++
++  const auto settings = Read(profile());
++  EXPECT_FALSE(settings.enabled);
++  EXPECT_FALSE(settings.location);
++}
++
++TEST_F(HeliumSensorLocationTest, ZeroCoordinateIsNotAnUnsetCoordinate) {
++  EnableOverride();
++  auto* store = profile()->GetPrefs();
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationAccuracy, 10.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLatitude, 0.0);
++  const auto incomplete = Read(profile());
++  EXPECT_TRUE(incomplete.enabled);
++  EXPECT_FALSE(incomplete.location);
++
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLongitude, 0.0);
++  const auto complete = Read(profile());
++  ASSERT_TRUE(complete.location);
++  EXPECT_DOUBLE_EQ(0.0, complete.location->latitude);
++  EXPECT_DOUBLE_EQ(0.0, complete.location->longitude);
++  EXPECT_DOUBLE_EQ(10.0, complete.location->accuracy_m);
++
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLatitude, 91.0);
++  EXPECT_FALSE(Read(profile()).location);
++}
++
++TEST_F(HeliumSensorLocationTest, PrivateWindowIgnoresRegularProfileAnswers) {
++  EnableOverride();
++  auto* store = profile()->GetPrefs();
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLatitude, 10.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLongitude, -20.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationAccuracy, 8.0);
++  ASSERT_TRUE(Read(profile()).location);
++
++  auto* private_profile =
++      profile()->GetPrimaryOTRProfile(/*create_if_needed=*/true);
++  ASSERT_NE(nullptr, private_profile);
++  const auto private_settings = Read(private_profile);
++  EXPECT_FALSE(private_settings.enabled);
++  EXPECT_FALSE(private_settings.location);
++}
++
++TEST_F(HeliumSensorLocationTest, AcceptsOnlyTheShapeOfEachSensor) {
++  EnableOverride();
++  base::DictValue readings;
++  readings.Set("accelerometer", "[1,2]");
++  readings.Set("absolute-orientation", "[1,2,3]");
++  readings.Set("ambient-light", "[12]");
++  readings.Set("gyroscope", "[1,-2.5,0]");
++  profile()->GetPrefs()->SetDict(prefs::kHeliumNoiseSensorLocationReadings,
++                                 std::move(readings));
++
++  const auto settings = Read(profile());
++  using Type = device::mojom::SensorType;
++  const auto& sensors = settings.sensors;
++  EXPECT_FALSE(sensors[static_cast<std::size_t>(Type::ACCELEROMETER)].present);
++  EXPECT_FALSE(sensors[static_cast<std::size_t>(
++      Type::ABSOLUTE_ORIENTATION_QUATERNION)].present);
++  const auto& light = sensors[static_cast<std::size_t>(Type::AMBIENT_LIGHT)];
++  ASSERT_TRUE(light.present);
++  EXPECT_EQ(1u, light.value_count);
++  EXPECT_DOUBLE_EQ(12.0, light.values[0]);
++  const auto& gyro = sensors[static_cast<std::size_t>(Type::GYROSCOPE)];
++  ASSERT_TRUE(gyro.present);
++  EXPECT_EQ(3u, gyro.value_count);
++  EXPECT_DOUBLE_EQ(1.0, gyro.values[0]);
++  EXPECT_DOUBLE_EQ(-2.5, gyro.values[1]);
++  EXPECT_DOUBLE_EQ(0.0, gyro.values[2]);
++}
++
++}  // namespace
++
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+ using ChromeContentBrowserClientIsPopupBypassAllowedTest =
+     ChromeRenderViewHostTestHarness;

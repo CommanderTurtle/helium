@@ -1,6 +1,6 @@
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -2109,6 +2109,95 @@
+@@ -2109,6 +2109,113 @@
      <message name="IDS_SETTINGS_NOISE_ALLOW_OVERRIDES_TITLE" desc="Title above the list of sites where fingerprinting protection is explicitly allowed, overriding broader site exceptions.">
        Overrides to allow fingerprinting protection
      </message>
@@ -10,19 +10,37 @@
 +      Sensors and location
 +    </message>
 +    <message name="IDS_SETTINGS_NOISE_SENSOR_TOGGLE_DESCRIPTION" desc="Sub-label of the toggle that turns the profile's fixed sensor and location answer on.">
-+      Send a fixed sensor and location answer to every site
++      Use custom location and sensor settings for protected sites
 +    </message>
 +    <message name="IDS_SETTINGS_NOISE_SENSOR_DESCRIPTION" desc="Description of the fixed sensor and location answer section.">
-+      Overrides the same data the DevTools Sensors drawer does: geolocation, the motion and orientation sensors, and device posture. Nothing here is sent to a site until you turn it on, and a site still asks for location permission as usual.
++      Sites still need the usual permissions. Fingerprinting protection and its site exceptions apply. Private windows do not use your saved location. Turn this off to use the device’s normal data.
 +    </message>
 +    <message name="IDS_SETTINGS_NOISE_SENSOR_RELOAD_NOTE" desc="Note in the fixed sensor and location answer section explaining that changes only reach pages loaded afterwards.">
 +      Changes take effect on the pages you load after saving them: a page that is already open keeps the answer it was given.
 +    </message>
-+    <message name="IDS_SETTINGS_NOISE_SENSOR_DEVTOOLS_NOTE" desc="Note in the fixed sensor and location answer section warning that DevTools overrides take precedence.">
-+      While DevTools is open and overriding the same values, it wins: its Sensors panel sets the answer for that tab until it releases it or the page reloads.
++    <message name="IDS_SETTINGS_NOISE_SENSOR_LOCATION_NOTE" desc="Explanation of incomplete location data and profile deletion.">
++      With the override on, a missing latitude, longitude, or accuracy makes location unavailable. Removing a saved name does not clear the values in the form.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_NAME" desc="Label for a new location profile name.">
++      New profile name
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_DUPLICATE" desc="Message shown when a location profile name is already in use.">
++      That name is already in use. Select the saved location and choose Update.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_LOCATION_INVALID" desc="Error shown when a location field is invalid.">
++      Enter a value in range. This change was not saved.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_READING_INVALID" desc="Error shown for an incomplete or invalid sensor reading.">
++      Enter the indicated number of finite values, separated by commas.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_INVALID" desc="Error shown when a location profile cannot be saved or selected.">
++      A saved location needs valid latitude, longitude and accuracy. Check the location fields.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_WRITE_FAILED" desc="Shown when a location preference could not be written.">
++      The location change did not finish. Check the active values and try again.
 +    </message>
 +    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_LABEL" desc="Label of the dropdown listing the saved sensor and location profiles.">
-+      Location
++      Saved location
 +    </message>
 +    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_NONE_LABEL" desc="Entry in the saved profile dropdown meaning the manually entered values are in use.">
 +      Manually entered
@@ -85,7 +103,7 @@
 +      Device posture
 +    </message>
 +    <message name="IDS_SETTINGS_NOISE_SENSOR_POSTURE_NONE_LABEL" desc="Entry in the device posture dropdown meaning the device's own posture is reported.">
-+      No overriding
++      Use device posture
 +    </message>
 +    <message name="IDS_SETTINGS_NOISE_SENSOR_POSTURE_CONTINUOUS_LABEL" desc="Entry in the device posture dropdown reporting a device that does not fold.">
 +      Continuous
@@ -127,7 +145,7 @@
    (*s_allowlist)[prefs::kEnableProactiveNudge] =
 --- a/chrome/browser/resources/settings/privacy_page/noise_page.html
 +++ b/chrome/browser/resources/settings/privacy_page/noise_page.html
-@@ -14,6 +14,44 @@
+@@ -14,6 +14,49 @@
    #description p + p {
      margin-top: var(--cr-section-vertical-padding);
    }
@@ -151,8 +169,13 @@
 +  #sensorSectionContent .field-row {
 +    align-items: center;
 +    display: flex;
++    flex-wrap: wrap;
 +    gap: var(--cr-section-vertical-padding);
 +    padding: var(--cr-section-vertical-padding) var(--cr-section-padding);
++  }
++
++  #sensorSectionContent .field-row[hidden] {
++    display: none;
 +  }
 +
 +  #sensorSectionContent .field-row label {
@@ -172,7 +195,7 @@
  </style>
  
  <settings-subpage page-title="$i18n{noiseTitle}"
-@@ -29,6 +67,141 @@
+@@ -29,6 +72,153 @@
      <p id="disclaimer">$i18n{noiseDisclaimer}</p>
    </div>
  
@@ -180,13 +203,15 @@
 +    <div class="section-title">$i18n{noiseSensorTitle}</div>
 +    <cr-icon-button id="sensorExpandToggle"
 +        iron-icon="cr:expand-more"
-+        aria-expanded="[[sensorSectionExpanded_]]"
++        aria-expanded$="[[sensorSectionExpanded_]]" aria-controls="sensorSectionContent"
 +        aria-label="$i18n{noiseSensorTitle}"
 +        on-click="onSensorSectionExpandClick_">
 +    </cr-icon-button>
 +  </div>
 +
-+  <div id="sensorSectionContent" hidden$="[[!sensorSectionExpanded_]]">
++  <div id="sensorSectionContent" hidden$="[[!sensorSectionExpanded_]]"
++      inert$="[[profileControlsInert_(sensorSelected_, profileBusy_)]]"
++      aria-busy$="[[profileBusy_]]">
 +    <settings-toggle-button id="sensorToggle"
 +        pref-key="helium.noise.sensor_location.enabled"
 +        label="$i18n{noiseSensorToggleDescription}">
@@ -195,7 +220,7 @@
 +    <div id="sensorSectionDescription" class="cr-secondary-text">
 +      <p>$i18n{noiseSensorDescription}</p>
 +      <p>$i18n{noiseSensorReloadNote}</p>
-+      <p>$i18n{noiseSensorDevToolsNote}</p>
++      <p>$i18n{noiseSensorLocationNote}</p>
 +    </div>
 +
 +    <div class="field-row">
@@ -206,9 +231,13 @@
 +          on-change="onSensorProfileSelected_">
 +        <option value="">$i18n{noiseSensorProfileNoneLabel}</option>
 +        <template is="dom-repeat" items="[[sensorProfileNames_]]">
-+          <option value$="[[item]]">[[item]]</option>
++          <option value$="[[item]]"
++              selected="[[isSelectedName_(item, sensorSelected_)]]">[[item]]</option>
 +        </template>
 +      </select>
++      <cr-input id="sensorProfileName" maxlength="128"
++          label="$i18n{noiseSensorProfileName}" on-input="clearProfileError_">
++      </cr-input>
 +      <cr-button id="sensorProfileAdd"
 +          on-click="onSensorProfileAdd_"
 +          aria-label="$i18n{noiseSensorProfileAdd}">
@@ -227,25 +256,29 @@
 +        $i18n{noiseSensorProfileDelete}
 +      </cr-button>
 +    </div>
++    <div class="field-row" role="alert" hidden$="[[!profileError_]]">[[profileError_]]</div>
 +
 +    <div class="field-row">
 +      <label for="sensorLatitude">$i18n{noiseSensorLatitudeLabel}</label>
 +      <cr-input id="sensorLatitude" class="field-input"
 +          type="number" step="any" min="-90" max="90"
-+          value="[[sensorLatitude_.value]]"
++          data-field="latitude" error-message="$i18n{noiseSensorLocationInvalid}"
++          value="[[unsetSentinelValue_(sensorLatitude_, -91)]]"
 +          aria-label="$i18n{noiseSensorLatitudeLabel}"
 +          on-change="onSensorNumberFieldChanged_">
 +      </cr-input>
 +      <label for="sensorLongitude">$i18n{noiseSensorLongitudeLabel}</label>
 +      <cr-input id="sensorLongitude" class="field-input"
 +          type="number" step="any" min="-180" max="180"
-+          value="[[sensorLongitude_.value]]"
++          data-field="longitude" error-message="$i18n{noiseSensorLocationInvalid}"
++          value="[[unsetSentinelValue_(sensorLongitude_, -181)]]"
 +          aria-label="$i18n{noiseSensorLongitudeLabel}"
 +          on-change="onSensorNumberFieldChanged_">
 +      </cr-input>
 +      <label for="sensorAccuracy">$i18n{noiseSensorAccuracyLabel}</label>
 +      <cr-input id="sensorAccuracy" class="field-input"
 +          type="number" step="any" min="0"
++          data-field="accuracy" error-message="$i18n{noiseSensorLocationInvalid}"
 +          value="[[unsetSentinelValue_(sensorAccuracy_, -1)]]"
 +          aria-label="$i18n{noiseSensorAccuracyLabel}"
 +          on-change="onSensorNumberFieldChanged_">
@@ -265,6 +298,7 @@
 +      <label for="sensorAltitude">$i18n{noiseSensorAltitudeLabel}</label>
 +      <cr-input id="sensorAltitude" class="field-input"
 +          type="number" step="any"
++          data-field="altitude" error-message="$i18n{noiseSensorLocationInvalid}"
 +          value="[[unsetSentinelValue_(sensorAltitude_, -1000)]]"
 +          aria-label="$i18n{noiseSensorAltitudeLabel}"
 +          on-change="onSensorNumberFieldChanged_">
@@ -272,7 +306,8 @@
 +      <label for="sensorTimestamp">$i18n{noiseSensorTimestampLabel}</label>
 +      <cr-input id="sensorTimestamp" class="field-input"
 +          type="number" step="1" min="0"
-+          value="[[sensorTimestamp_.value]]"
++          data-field="timestamp" error-message="$i18n{noiseSensorLocationInvalid}"
++          value="[[unsetSentinelValue_(sensorTimestamp_, 0)]]"
 +          aria-label="$i18n{noiseSensorTimestampLabel}"
 +          on-change="onSensorNumberFieldChanged_">
 +      </cr-input>
@@ -288,7 +323,7 @@
 +            on-change="onSensorRowToggled_">
 +        </cr-toggle>
 +        <cr-input id$="[[item.id]]-values" class="field-input"
-+            type="text"
++            type="text" error-message="$i18n{noiseSensorReadingInvalid}"
 +            placeholder$="[[sensorPlaceholder_(item.valueCount)]]"
 +            value="[[sensorValues_(sensorReadings_, item.name)]]"
 +            disabled="[[!isSensorEnabled_(sensorReadings_, item.name)]]"
@@ -316,19 +351,20 @@
        description="$i18n{noiseCustomDescription}"
 --- a/chrome/browser/resources/settings/privacy_page/noise_page.ts
 +++ b/chrome/browser/resources/settings/privacy_page/noise_page.ts
-@@ -2,6 +2,11 @@
+@@ -2,6 +2,12 @@
  // You can use, redistribute, and/or modify this source code under
  // the terms of the GPL-3.0 license that can be found in the LICENSE file.
  
 +import 'chrome://resources/cr_elements/cr_button/cr_button.js';
 +import 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
 +import 'chrome://resources/cr_elements/cr_input/cr_input.js';
++import type {CrInputElement} from 'chrome://resources/cr_elements/cr_input/cr_input.js';
 +import 'chrome://resources/cr_elements/cr_toggle/cr_toggle.js';
 +import 'chrome://resources/cr_elements/icons.html.js';
  import '../controls/settings_toggle_button.js';
  import '../settings_page/settings_subpage.js';
  import '../settings_shared.css.js';
-@@ -9,12 +14,116 @@ import '../site_settings/category_settin
+@@ -9,12 +15,142 @@ import '../site_settings/category_settin
  
  import {PolymerElement} from 'chrome://resources/polymer/v3_0/polymer/polymer_bundled.min.js';
  
@@ -426,15 +462,41 @@
 +  ];
 +}
 +
-+// The pref key behind each of the five location fields, keyed by the field's
-+// id so the change handler can find it.
-+const LOCATION_PREFS: {[key: string]: string} = {
-+  sensorLatitude: 'helium.noise.sensor_location.latitude',
-+  sensorLongitude: 'helium.noise.sensor_location.longitude',
-+  sensorAccuracy: 'helium.noise.sensor_location.accuracy',
-+  sensorAltitude: 'helium.noise.sensor_location.altitude',
-+  sensorTimestamp: 'helium.noise.sensor_location.timestamp',
++const LOCATION_FIELDS = ['latitude', 'longitude', 'accuracy', 'altitude', 'timestamp'] as const;
++type LocationField = typeof LOCATION_FIELDS[number];
++const UNSET: Record<LocationField, number> = {
++  latitude: -91, longitude: -181, accuracy: -1, altitude: -1000, timestamp: 0,
 +};
++
++function validField(field: LocationField, value: number): boolean {
++  if (!Number.isFinite(value)) {
++    return false;
++  }
++  switch (field) {
++    case 'latitude':
++      return value >= -90 && value <= 90;
++    case 'longitude':
++      return value >= -180 && value <= 180;
++    case 'accuracy':
++      return value >= 0;
++    case 'altitude':
++      return true;
++    case 'timestamp':
++      return Number.isSafeInteger(value) && value >= 0;
++  }
++}
++
++function validLocation(location: SensorLocation|undefined): boolean {
++  return !!location && LOCATION_FIELDS.every(field => {
++    const value = location[field];
++    return value === undefined ?
++        field === 'altitude' || field === 'timestamp' : validField(field, value);
++  });
++}
++
++function locationKey(field: LocationField): string {
++  return 'helium.noise.sensor_location.' + field;
++}
 +
 +const POSTURE_PREF = 'helium.noise.sensor_location.posture';
 +const READINGS_PREF = 'helium.noise.sensor_location.readings';
@@ -446,14 +508,23 @@
  
  export class SettingsNoisePageElement extends SettingsNoisePageElementBase {
    static get is() {
-@@ -31,12 +140,287 @@ export class SettingsNoisePageElement ex
+@@ -31,12 +167,388 @@ export class SettingsNoisePageElement ex
          type: Object,
          value: ContentSettingsTypes,
        },
 +
++      sensorLatitude_: Object,
++      sensorLongitude_: Object,
++      sensorAccuracy_: Object,
++      sensorAltitude_: Object,
++      sensorTimestamp_: Object,
++      sensorPosture_: Object,
++      sensorReadings_: Object,
++      sensorProfiles_: Object,
++      sensorSelected_: Object,
 +      sensorTypes_: {
 +        type: Array,
-+        value: () => sensorTypes(),
++        value: sensorTypes,
 +      },
 +
 +      sensorSectionExpanded_: {
@@ -461,8 +532,8 @@
 +        value: false,
 +      },
 +
-+      // Whether the altitude and timestamp fields are shown: they are the two
-+      // that make a position look copied, so most profiles leave them alone.
++      profileBusy_: {type: Boolean, value: false},
++      profileError_: {type: String, value: ''},
 +      sensorAdvancedExpanded_: {
 +        type: Boolean,
 +        value: false,
@@ -479,8 +550,11 @@
 +  declare private sensorAdvancedExpanded_: boolean;
 +  declare private sensorProfileNames_: string[];
 +
-+  // Preferences mirrored by mirrorPrefs() in initialize(): these hold the
-+  // PrefObject, so every reader below goes through .value.
++  declare private profileBusy_: boolean;
++  declare private profileError_: string;
++  declare private sensorTypes_: SensorType[];
++
++  // Mirrored on every connection; the mixin drops observers on disconnect.
 +  declare private sensorLatitude_: chrome.settingsPrivate.PrefObject<number>|
 +      undefined;
 +  declare private sensorLongitude_: chrome.settingsPrivate.PrefObject<number>|
@@ -500,8 +574,8 @@
 +  declare private sensorSelected_: chrome.settingsPrivate.PrefObject<string>|
 +      undefined;
 +
-+  override initialize() {
-+    super.initialize();
++  override connectedCallback() {
++    super.connectedCallback();
 +    this.mirrorPrefs(LOC_PREFS);
 +  }
 +
@@ -572,6 +646,22 @@
 +    return !!pref?.value;
 +  }
 +
++  private isSelectedName_(
++      name: string,
++      pref: chrome.settingsPrivate.PrefObject<string>|undefined): boolean {
++    return pref?.value === name;
++  }
++
++  private profileControlsInert_(
++      selected: chrome.settingsPrivate.PrefObject<string>|undefined,
++      busy: boolean): boolean {
++    return !selected || busy;
++  }
++
++  private clearProfileError_() {
++    this.profileError_ = '';
++  }
++
 +  private postureValue_(
 +      pref: chrome.settingsPrivate.PrefObject<number>|undefined): string {
 +    const posture = pref?.value;
@@ -587,136 +677,209 @@
 +        (event.target as HTMLElement & {checked: boolean}).checked;
 +  }
 +
-+  private onSensorNumberFieldChanged_(event: Event) {
-+    const input = event.target as HTMLElement & {id: string; value: string};
-+    const prefKey = LOCATION_PREFS[input.id];
-+    if (!prefKey) {
++  // Serialize location edits across Settings tabs. Refresh the keys under
++  // the lock: PrefService skips writes that match its renderer-local cache.
++  private async editLocation_(
++      operation: (prefs: PrefService) => Promise<void>,
++      singleField?: LocationField) {
++    if (this.profileBusy_) {
 +      return;
 +    }
-+    // An empty field clears the field back to its "unset" sentinel, which is
-+    // what the browser then reports.
-+    if (input.value.trim() === '') {
-+      const sentinels: {[key: string]: number} = {
-+        'helium.noise.sensor_location.accuracy': -1,
-+        'helium.noise.sensor_location.altitude': -1000,
-+      };
-+      PrefService.getInstance().setPrefValue(
-+          prefKey,
-+          prefKey in sentinels ? sentinels[prefKey] : 0);
-+      return;
++    if (!singleField) {
++      this.profileBusy_ = true;
 +    }
-+    const value = Number(input.value);
-+    if (!Number.isNaN(value)) {
-+      PrefService.getInstance().setPrefValue(prefKey, value);
-+    }
-+  }
-+
-+  private onSensorPostureChanged_(event: Event) {
-+    const select = event.target as HTMLSelectElement;
-+    PrefService.getInstance().setPrefValue(POSTURE_PREF, Number(select.value));
-+  }
-+
-+  private locationFields_(): (keyof SensorLocation)[] {
-+    return ['latitude', 'longitude', 'accuracy', 'altitude', 'timestamp'];
-+  }
-+
-+  private locationPrefKeys_(): Record<string, string> {
-+    return {
-+      latitude: 'helium.noise.sensor_location.latitude',
-+      longitude: 'helium.noise.sensor_location.longitude',
-+      accuracy: 'helium.noise.sensor_location.accuracy',
-+      altitude: 'helium.noise.sensor_location.altitude',
-+      timestamp: 'helium.noise.sensor_location.timestamp',
-+    };
-+  }
-+
-+  private readLocation_(): SensorLocation {
-+    const prefs = PrefService.getInstance();
-+    const prefKeys = this.locationPrefKeys_();
-+    const location = {} as SensorLocation;
-+    for (const field of this.locationFields_()) {
-+      (location as {[key: string]: number})[field] =
-+          prefs.getPref<number>(prefKeys[field]).value ?? 0;
-+    }
-+    return location;
-+  }
-+
-+  private onSensorProfileSelected_(event: Event) {
-+    const select = event.target as HTMLSelectElement;
-+    const name = select.value;
-+    PrefService.getInstance().setPrefValue(SELECTED_PREF, name);
-+    if (!name) {
-+      return;
-+    }
-+    const location = this.sensorProfiles_?.value?.[name];
-+    if (!location) {
-+      return;
-+    }
-+    const prefs = PrefService.getInstance();
-+    const prefKeys = this.locationPrefKeys_();
-+    for (const field of this.locationFields_()) {
-+      const value = location[field];
-+      if (value !== undefined) {
-+        prefs.setPrefValue(prefKeys[field], value);
++    try {
++      await navigator.locks.request('helium-sensor-location', async () => {
++        const prefs = PrefService.getInstance();
++        const keys = singleField ? [locationKey(singleField)] :
++            [SELECTED_PREF, PROFILES_PREF, ...LOCATION_FIELDS.map(locationKey)];
++        await Promise.all(keys.map(key => prefs.refreshPrefFromBackend(key)));
++        this.clearProfileError_();
++        await operation(prefs);
++      });
++    } catch {
++      this.profileError_ = loadTimeData.getString('noiseSensorProfileWriteFailed');
++    } finally {
++      if (!singleField) {
++        this.profileBusy_ = false;
 +      }
 +    }
 +  }
 +
-+  private onSensorProfileAdd_() {
-+    const label = loadTimeData.getString('noiseSensorProfileAdd');
-+    const name = window.prompt(label, '');
-+    if (!name) {
++  private async writePref_(prefs: PrefService, key: string, value: unknown) {
++    if (!await prefs.setPrefValue(key, value)) {
++      throw new Error('Location preference was not saved');
++    }
++  }
++
++  private onSensorNumberFieldChanged_(event: Event) {
++    const input = event.currentTarget as CrInputElement;
++    const field = LOCATION_FIELDS.find(key => key === input.dataset['field']);
++    if (!field) {
 +      return;
 +    }
-+    PrefService.getInstance().setPrefDictEntry(PROFILES_PREF, name,
-+        this.readLocation_());
-+    PrefService.getInstance().setPrefValue(SELECTED_PREF, name);
++    const empty = input.value.trim() === '';
++    const value = empty ? UNSET[field] : Number(input.value);
++    // cr-input does not forward step; use the same ranges for decimal inputs
++    // and stored profiles. In particular, an incomplete number is not zero.
++    input.invalid = input.inputElement.validity.badInput ||
++        (!empty && !validField(field, value));
++    if (!input.invalid) {
++      void this.editLocation_(
++          prefs => this.writePref_(prefs, locationKey(field), value), field);
++    }
++  }
++
++  private onSensorPostureChanged_(event: Event) {
++    const select = event.currentTarget as HTMLSelectElement;
++    if (['-1', '0', '1'].includes(select.value)) {
++      PrefService.getInstance().setPrefValue(POSTURE_PREF, Number(select.value));
++    }
++  }
++
++  private readLocation_(): SensorLocation|null {
++    const prefs = PrefService.getInstance();
++    const number = (field: LocationField) =>
++        prefs.getPref<number>(locationKey(field)).value;
++    const location = {
++      latitude: number('latitude'), longitude: number('longitude'),
++      accuracy: number('accuracy'), altitude: number('altitude'),
++      timestamp: number('timestamp'),
++    };
++    const fields = this.shadowRoot!.querySelectorAll<CrInputElement>('cr-input[data-field]');
++    if (!validLocation(location) || Array.from(fields).some(input => input.invalid)) {
++      this.profileError_ = loadTimeData.getString('noiseSensorProfileInvalid');
++      return null;
++    }
++    return location;
++  }
++
++  private async onSensorProfileSelected_(event: Event) {
++    if (this.profileBusy_) {
++      return;
++    }
++    const select = event.currentTarget as HTMLSelectElement;
++    const name = select.value;
++    await this.editLocation_(async prefs => {
++      if (!name) {
++        await this.writePref_(prefs, SELECTED_PREF, '');
++        return;
++      }
++      const location =
++          prefs.getPref<Record<string, SensorLocation>>(PROFILES_PREF).value[name];
++      if (!location || !validLocation(location)) {
++        this.profileError_ = loadTimeData.getString('noiseSensorProfileInvalid');
++        return;
++      }
++      // A navigation may read these ordinary prefs between any two writes.
++      // Acknowledge "unavailable" first; publish accuracy only after all other
++      // values are accepted. A rejected write leaves the partial fix unusable.
++      await this.writePref_(prefs, locationKey('accuracy'), UNSET.accuracy);
++      await this.writePref_(prefs, SELECTED_PREF, '');
++      for (const field of LOCATION_FIELDS) {
++        if (field !== 'accuracy') {
++          await this.writePref_(prefs, locationKey(field), location[field] ?? UNSET[field]);
++        }
++      }
++      await this.writePref_(prefs, locationKey('accuracy'), location.accuracy);
++      await this.writePref_(prefs, SELECTED_PREF, name);
++    });
++
++    const prefs = PrefService.getInstance();
++    select.value = prefs.getPref<string>(SELECTED_PREF).value;
++    // Resync even if selecting a preset whose values match the cached prefs:
++    // previously invalid, unsaved edits may still be visible in the inputs.
++    for (const field of LOCATION_FIELDS) {
++      const input = this.shadowRoot!.querySelector<CrInputElement>(
++          `cr-input[data-field="${field}"]`)!;
++      const value = prefs.getPref<number>(locationKey(field)).value;
++      input.invalid = false;
++      input.value = value === UNSET[field] ? '' : String(value);
++    }
++  }
++
++  private onSensorProfileAdd_() {
++    const input = this.shadowRoot!.querySelector<CrInputElement>('#sensorProfileName')!;
++    const name = input.value.trim();
++    if (!name) {
++      input.focus();
++      return;
++    }
++    void this.editLocation_(async prefs => {
++      const profiles = prefs.getPref<Record<string, SensorLocation>>(PROFILES_PREF).value;
++      if (Object.prototype.hasOwnProperty.call(profiles, name)) {
++        this.profileError_ = loadTimeData.getString('noiseSensorProfileDuplicate');
++        return;
++      }
++      const location = this.readLocation_();
++      if (location) {
++        // A computed property treats "__proto__" as an ordinary profile name.
++        await this.writePref_(prefs, PROFILES_PREF, {...profiles, [name]: location});
++        await this.writePref_(prefs, SELECTED_PREF, name);
++        input.value = '';
++      }
++    });
 +  }
 +
 +  private onSensorProfileUpdate_() {
 +    const name = this.sensorSelected_?.value;
-+    if (!name) {
-+      return;
++    if (name) {
++      void this.editLocation_(async prefs => {
++        const profiles = prefs.getPref<Record<string, SensorLocation>>(PROFILES_PREF).value;
++        if (!Object.prototype.hasOwnProperty.call(profiles, name)) {
++          return;
++        }
++        const location = this.readLocation_();
++        if (location) {
++          await this.writePref_(prefs, PROFILES_PREF, {...profiles, [name]: location});
++        }
++      });
 +    }
-+    PrefService.getInstance().setPrefDictEntry(PROFILES_PREF, name,
-+        this.readLocation_());
 +  }
 +
 +  private onSensorProfileDelete_() {
 +    const name = this.sensorSelected_?.value;
-+    if (!name) {
-+      return;
++    if (name) {
++      void this.editLocation_(async prefs => {
++        if (!await prefs.deletePrefDictEntry(PROFILES_PREF, name)) {
++          throw new Error('Location profile was not removed');
++        }
++        if (prefs.getPref<string>(SELECTED_PREF).value === name) {
++          await this.writePref_(prefs, SELECTED_PREF, '');
++        }
++      });
 +    }
-+    PrefService.getInstance().deletePrefDictEntry(PROFILES_PREF, name);
-+    PrefService.getInstance().setPrefValue(SELECTED_PREF, '');
 +  }
 +
 +  private onSensorRowToggled_(event: Event) {
-+    const toggle = event.target as HTMLElement & {checked: boolean};
-+    const type = sensorTypes().find((t) => toggle.id === t.id);
++    const toggle = event.currentTarget as HTMLElement & {checked: boolean};
++    const type = this.sensorTypes_.find(t => toggle.id === t.id);
 +    if (!type) {
 +      return;
 +    }
 +    const prefs = PrefService.getInstance();
++    const input = this.shadowRoot!.querySelector<CrInputElement>(
++        `#${type.id}-values`)!;
++    input.invalid = false;
 +    if (!toggle.checked) {
++      input.value = '';
 +      prefs.deletePrefDictEntry(READINGS_PREF, type.name);
 +      return;
 +    }
-+    const input = this.shadowRoot!.querySelector<HTMLInputElement>(
-+        `#${type.id}-values`)!;
-+    const values = this.parseValues_(input.value, type.valueCount) ??
-+        Array(type.valueCount).fill(0);
++    const values = type.valueCount === 4 ? [0, 0, 0, 1] :
++        Array<number>(type.valueCount).fill(0);
 +    prefs.setPrefDictEntry(READINGS_PREF, type.name, JSON.stringify(values));
 +  }
 +
 +  private onSensorRowValuesChanged_(event: Event) {
-+    const input = event.target as HTMLElement & {id: string; value: string};
-+    const type = sensorTypes().find((t) => input.id === `${t.id}-values`);
++    const input = event.currentTarget as CrInputElement;
++    const type = this.sensorTypes_.find(t => input.id === `${t.id}-values`);
 +    if (!type) {
 +      return;
 +    }
 +    const values = this.parseValues_(input.value, type.valueCount);
-+    if (!values) {
++    input.invalid = !values;
++    if (!values || !this.isSensorEnabled_(this.sensorReadings_, type.name)) {
 +      return;
 +    }
 +    PrefService.getInstance().setPrefDictEntry(
@@ -724,28 +887,35 @@
 +  }
 +
 +  private parseValues_(text: string, count: number): number[]|null {
-+    const values = text.split(',').map((part) => Number(part.trim()));
-+    if (values.length !== count || values.some((value) => Number.isNaN(value)))
-+      {
++    const parts = text.split(',').map(part => part.trim());
++    if (parts.length !== count || parts.some(part => !part)) {
 +      return null;
 +    }
-+    return values;
++    const values = parts.map(Number);
++    return values.every(Number.isFinite) ? values : null;
 +  }
  }
  
  declare global {
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -2640,6 +2640,46 @@ void AddPrivacyStrings(content::WebUIDat
+@@ -2640,6 +2640,53 @@ void AddPrivacyStrings(content::WebUIDat
        {"noiseExceptionsTitle", IDS_SETTINGS_NOISE_EXCEPTIONS_TITLE},
        {"noiseCustomDescription", IDS_SETTINGS_NOISE_CUSTOM_DESCRIPTION},
        {"noiseAllowOverridesTitle", IDS_SETTINGS_NOISE_ALLOW_OVERRIDES_TITLE},
 +      {"noiseSensorTitle", IDS_SETTINGS_NOISE_SENSOR_TITLE},
++      {"noiseSensorProfileWriteFailed",
++       IDS_SETTINGS_NOISE_SENSOR_PROFILE_WRITE_FAILED},
++      {"noiseSensorProfileName", IDS_SETTINGS_NOISE_SENSOR_PROFILE_NAME},
++      {"noiseSensorProfileDuplicate", IDS_SETTINGS_NOISE_SENSOR_PROFILE_DUPLICATE},
++      {"noiseSensorLocationInvalid", IDS_SETTINGS_NOISE_SENSOR_LOCATION_INVALID},
++      {"noiseSensorReadingInvalid", IDS_SETTINGS_NOISE_SENSOR_READING_INVALID},
++      {"noiseSensorProfileInvalid", IDS_SETTINGS_NOISE_SENSOR_PROFILE_INVALID},
 +      {"noiseSensorToggleDescription",
 +       IDS_SETTINGS_NOISE_SENSOR_TOGGLE_DESCRIPTION},
 +      {"noiseSensorDescription", IDS_SETTINGS_NOISE_SENSOR_DESCRIPTION},
 +      {"noiseSensorReloadNote", IDS_SETTINGS_NOISE_SENSOR_RELOAD_NOTE},
-+      {"noiseSensorDevToolsNote", IDS_SETTINGS_NOISE_SENSOR_DEVTOOLS_NOTE},
++      {"noiseSensorLocationNote", IDS_SETTINGS_NOISE_SENSOR_LOCATION_NOTE},
 +      {"noiseSensorProfileLabel", IDS_SETTINGS_NOISE_SENSOR_PROFILE_LABEL},
 +      {"noiseSensorProfileNoneLabel",
 +       IDS_SETTINGS_NOISE_SENSOR_PROFILE_NONE_LABEL},

@@ -1072,13 +1072,13 @@
     "name": "IDS_SETTINGS_NOISE_SENSOR_TOGGLE_DESCRIPTION",
     "source": "chrome/app/settings_strings.grdp",
     "context": "Sub-label of the toggle that turns the profile's fixed sensor and location answer on.",
-    "message": "Send a fixed sensor and location answer to every site"
+    "message": "Use custom location and sensor settings for protected sites"
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_DESCRIPTION",
     "source": "chrome/app/settings_strings.grdp",
     "context": "Description of the fixed sensor and location answer section.",
-    "message": "Overrides the same data the DevTools Sensors drawer does: geolocation, the motion and orientation sensors, and device posture. Nothing here is sent to a site until you turn it on, and a site still asks for location permission as usual."
+    "message": "Sites still need the usual permissions. Fingerprinting protection and its site exceptions apply. Private windows do not use your saved location. Turn this off to use the device’s normal data."
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_RELOAD_NOTE",
@@ -1087,16 +1087,52 @@
     "message": "Changes take effect on the pages you load after saving them: a page that is already open keeps the answer it was given."
   },
   {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_DEVTOOLS_NOTE",
+    "name": "IDS_SETTINGS_NOISE_SENSOR_LOCATION_NOTE",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Note in the fixed sensor and location answer section warning that DevTools overrides take precedence.",
-    "message": "While DevTools is open and overriding the same values, it wins: its Sensors panel sets the answer for that tab until it releases it or the page reloads."
+    "context": "Explanation of incomplete location data and profile deletion.",
+    "message": "With the override on, a missing latitude, longitude, or accuracy makes location unavailable. Removing a saved name does not clear the values in the form."
+  },
+  {
+    "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_NAME",
+    "source": "chrome/app/settings_strings.grdp",
+    "context": "Label for a new location profile name.",
+    "message": "New profile name"
+  },
+  {
+    "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_DUPLICATE",
+    "source": "chrome/app/settings_strings.grdp",
+    "context": "Message shown when a location profile name is already in use.",
+    "message": "That name is already in use. Select the saved location and choose Update."
+  },
+  {
+    "name": "IDS_SETTINGS_NOISE_SENSOR_LOCATION_INVALID",
+    "source": "chrome/app/settings_strings.grdp",
+    "context": "Error shown when a location field is invalid.",
+    "message": "Enter a value in range. This change was not saved."
+  },
+  {
+    "name": "IDS_SETTINGS_NOISE_SENSOR_READING_INVALID",
+    "source": "chrome/app/settings_strings.grdp",
+    "context": "Error shown for an incomplete or invalid sensor reading.",
+    "message": "Enter the indicated number of finite values, separated by commas."
+  },
+  {
+    "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_INVALID",
+    "source": "chrome/app/settings_strings.grdp",
+    "context": "Error shown when a location profile cannot be saved or selected.",
+    "message": "A saved location needs valid latitude, longitude and accuracy. Check the location fields."
+  },
+  {
+    "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_WRITE_FAILED",
+    "source": "chrome/app/settings_strings.grdp",
+    "context": "Shown when a location preference could not be written.",
+    "message": "The location change did not finish. Check the active values and try again."
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_LABEL",
     "source": "chrome/app/settings_strings.grdp",
     "context": "Label of the dropdown listing the saved sensor and location profiles.",
-    "message": "Location"
+    "message": "Saved location"
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_NONE_LABEL",
@@ -1222,7 +1258,7 @@
     "name": "IDS_SETTINGS_NOISE_SENSOR_POSTURE_NONE_LABEL",
     "source": "chrome/app/settings_strings.grdp",
     "context": "Entry in the device posture dropdown meaning the device's own posture is reported.",
-    "message": "No overriding"
+    "message": "Use device posture"
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_POSTURE_CONTINUOUS_LABEL",
