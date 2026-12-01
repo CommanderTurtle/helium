@@ -1,3 +1,60 @@
+--- a/chrome/browser/geolocation/geolocation_browsertest.cc
++++ b/chrome/browser/geolocation/geolocation_browsertest.cc
+@@ -22,6 +22,7 @@
+ #include "chrome/browser/ui/browser_commands.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "chrome/common/pref_names.h"
+ #include "chrome/test/base/in_process_browser_test.h"
+ #include "chrome/test/base/ui_test_utils.h"
+ #include "components/content_settings/browser/page_specific_content_settings.h"
+@@ -35,6 +36,7 @@
+ #include "components/permissions/features.h"
+ #include "components/permissions/permission_request_manager.h"
+ #include "components/permissions/test/permission_request_observer.h"
++#include "components/prefs/pref_service.h"
+ #include "content/public/browser/navigation_controller.h"
+ #include "content/public/browser/render_frame_host.h"
+ #include "content/public/browser/web_contents.h"
+@@ -43,6 +45,7 @@
+ #include "content/public/test/browser_test.h"
+ #include "content/public/test/browser_test_utils.h"
+ #include "content/public/test/prerender_test_util.h"
++#include "content/public/test/test_devtools_protocol_client.h"
+ #include "net/dns/mock_host_resolver.h"
+ #include "net/test/embedded_test_server/embedded_test_server.h"
+ #include "services/device/public/cpp/test/scoped_geolocation_overrider.h"
+@@ -457,6 +460,30 @@
+ // Tests ----------------------------------------------------------------------
+ 
++IN_PROC_BROWSER_TEST_P(GeolocationBrowserTest,
++                       SavedLocationYieldsInInspectedTab) {
++  PrefService* store = browser()->GetProfile()->GetPrefs();
++  store->SetBoolean(prefs::kHeliumNoiseSensorLocationEnabled, true);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLatitude, 48.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLongitude, 11.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationAccuracy, 50.0);
++
++  ASSERT_NO_FATAL_FAILURE(Initialize(INITIALIZATION_DEFAULT));
++  ASSERT_TRUE(WatchPositionAndGrantPermission());
++  ExpectPosition(48.0, 11.0);
++
++  content::TestDevToolsProtocolClient inspector;
++  inspector.AttachToWebContents(web_contents());
++  inspector.DetachProtocolClient();
++  ASSERT_NO_FATAL_FAILURE(Initialize(INITIALIZATION_DEFAULT));
++  ASSERT_TRUE(WatchPositionAndGrantPermission());
++  ExpectPosition(fake_latitude(), fake_longitude());
++
++  ASSERT_NO_FATAL_FAILURE(Initialize(INITIALIZATION_NEWTAB));
++  ASSERT_TRUE(WatchPositionAndGrantPermission());
++  ExpectPosition(48.0, 11.0);
++}
++
+ IN_PROC_BROWSER_TEST_P(GeolocationBrowserTest, DisplaysPrompt) {
+   ASSERT_NO_FATAL_FAILURE(Initialize(INITIALIZATION_DEFAULT));
+   ASSERT_TRUE(WatchPositionAndGrantPermission());
+ 
 --- a/content/browser/devtools/render_frame_devtools_agent_host.cc
 +++ b/content/browser/devtools/render_frame_devtools_agent_host.cc
 @@ -497,6 +497,10 @@ bool RenderFrameDevToolsAgentHost::AttachSession(DevToolsSession* session) {
