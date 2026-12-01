@@ -1065,38 +1065,38 @@
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_TITLE",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Title of the collapsible section on the fingerprinting protection page that overrides the device's sensors and location.",
-    "message": "Sensors and location"
+    "context": "Title of the location override section.",
+    "message": "Location"
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_TOGGLE_DESCRIPTION",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Sub-label of the toggle that turns the profile's fixed sensor and location answer on.",
-    "message": "Use custom location and sensor settings for protected sites"
+    "context": "Label of the location override switch.",
+    "message": "Use a custom location on protected sites"
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_DESCRIPTION",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Description of the fixed sensor and location answer section.",
-    "message": "Sites still need the usual permissions. Fingerprinting protection and its site exceptions apply. Private windows do not use your saved location. Turn this off to use the device’s normal data."
+    "context": "Explains permission and private window behavior.",
+    "message": "Sites still need your permission. Private windows do not use this location."
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_RELOAD_NOTE",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Note in the fixed sensor and location answer section explaining that changes only reach pages loaded afterwards.",
-    "message": "Changes take effect on the pages you load after saving them: a page that is already open keeps the answer it was given."
+    "context": "Explains when location changes reach a page.",
+    "message": "Reload open pages to apply changes. Your IP address, time zone and language are unchanged."
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_LOCATION_NOTE",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Explanation of incomplete location data and profile deletion.",
-    "message": "With the override on, a missing latitude, longitude, or accuracy makes location unavailable. Removing a saved name does not clear the values in the form."
+    "context": "Explains when an enabled location override withholds a position.",
+    "message": "Location is unavailable without complete coordinates, accuracy and precise location permission."
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_NAME",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Label for a new location profile name.",
-    "message": "New profile name"
+    "context": "Label for the name of a new saved location.",
+    "message": "Save location as"
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_DUPLICATE",
@@ -1111,16 +1111,10 @@
     "message": "Enter a value in range. This change was not saved."
   },
   {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_READING_INVALID",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Error shown for an incomplete or invalid sensor reading.",
-    "message": "Enter the indicated number of finite values, separated by commas."
-  },
-  {
     "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_INVALID",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Error shown when a location profile cannot be saved or selected.",
-    "message": "A saved location needs valid latitude, longitude and accuracy. Check the location fields."
+    "context": "When a location cannot be saved or selected.",
+    "message": "Check latitude, longitude and accuracy before saving or applying a location."
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_WRITE_FAILED",
@@ -1131,7 +1125,7 @@
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_LABEL",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the dropdown listing the saved sensor and location profiles.",
+    "context": "Label for choosing a saved location.",
     "message": "Saved location"
   },
   {
@@ -1143,8 +1137,8 @@
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_ADD",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Button that saves the current values as a new named sensor and location profile.",
-    "message": "Add"
+    "context": "Saves the displayed coordinates under a new name.",
+    "message": "Save"
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_UPDATE",
@@ -1155,8 +1149,8 @@
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_PROFILE_DELETE",
     "source": "chrome/app/settings_strings.grdp",
-    "context": "Button that removes the selected named profile.",
-    "message": "Delete"
+    "context": "Removes the named preset without clearing the displayed coordinates.",
+    "message": "Delete preset"
   },
   {
     "name": "IDS_SETTINGS_NOISE_SENSOR_LATITUDE_LABEL",
@@ -1175,102 +1169,6 @@
     "source": "chrome/app/settings_strings.grdp",
     "context": "Label of the accuracy field of the fixed location, in metres.",
     "message": "Accuracy (metres)"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_ADVANCED_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the toggle that reveals altitude and timestamp fields for the fixed location.",
-    "message": "Complete position data"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_ALTITUDE_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the altitude field of the fixed location, in metres.",
-    "message": "Altitude (metres)"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_TIMESTAMP_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the field that freezes the reported position timestamp, in milliseconds since the Unix epoch.",
-    "message": "Position timestamp (ms since epoch)"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_SENSORS_TITLE",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Heading above the list of sensors whose readings can be fixed.",
-    "message": "Sensors"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_ACCELEROMETER_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the row that fixes the accelerometer reading.",
-    "message": "Accelerometer"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_AMBIENT_LIGHT_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the row that fixes the ambient light level.",
-    "message": "Ambient light"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_GRAVITY_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the row that fixes the gravity reading.",
-    "message": "Gravity"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_GYROSCOPE_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the row that fixes the gyroscope reading.",
-    "message": "Gyroscope"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_LINEAR_ACCELERATION_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the row that fixes the linear acceleration reading.",
-    "message": "Linear acceleration"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_MAGNETOMETER_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the row that fixes the magnetometer reading.",
-    "message": "Magnetometer"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_ABSOLUTE_ORIENTATION_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the row that fixes the absolute orientation, reported as a quaternion.",
-    "message": "Absolute orientation"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_RELATIVE_ORIENTATION_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the row that fixes the relative orientation, reported as a quaternion.",
-    "message": "Relative orientation"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_POSTURE_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Label of the dropdown that fixes the reported device posture.",
-    "message": "Device posture"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_POSTURE_NONE_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Entry in the device posture dropdown meaning the device's own posture is reported.",
-    "message": "Use device posture"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_POSTURE_CONTINUOUS_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Entry in the device posture dropdown reporting a device that does not fold.",
-    "message": "Continuous"
-  },
-  {
-    "name": "IDS_SETTINGS_NOISE_SENSOR_POSTURE_FOLDED_LABEL",
-    "source": "chrome/app/settings_strings.grdp",
-    "context": "Entry in the device posture dropdown reporting a folded device.",
-    "message": "Folded"
   },
   {
     "name": "IDS_SETTINGS_GLOBAL_PRIVACY_CONTROL",

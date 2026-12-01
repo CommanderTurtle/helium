@@ -1,27 +1,6 @@
 --- a/chrome/browser/chrome_content_browser_client_unittest.cc
 +++ b/chrome/browser/chrome_content_browser_client_unittest.cc
-@@ -5,11 +5,13 @@
- #include "chrome/browser/chrome_content_browser_client.h"
- 
- #include <algorithm>
-+#include <cstddef>
- #include <cstdint>
- #include <list>
- #include <map>
- #include <memory>
- #include <string_view>
-+#include <utility>
- #include <vector>
- 
- #include "ash/webui/camera_app_ui/url_constants.h"
-@@ -139,12 +141,14 @@
- #include "net/test/cert_test_util.h"
- #include "net/test/test_data_directory.h"
- #include "pdf/buildflags.h"
-+#include "services/device/public/mojom/sensor.mojom-shared.h"
- #include "services/network/public/cpp/resource_request.h"
- #include "services/network/public/mojom/fetch_api.mojom-shared.h"
- #include "services/network/test/test_network_context.h"
+@@ -145,6 +145,7 @@
  #include "services/network/test/test_url_loader_factory.h"
  #include "testing/gmock/include/gmock/gmock.h"
  #include "testing/gtest/include/gtest/gtest.h"
@@ -29,7 +8,7 @@
  #include "third_party/blink/public/common/loader/url_loader_throttle.h"
  #include "third_party/blink/public/common/storage_key/storage_key.h"
  #include "third_party/blink/public/common/switches.h"
-@@ -233,7 +237,6 @@
+@@ -233,7 +234,6 @@
  #include "extensions/browser/mime_handler/mime_handler_stream_manager.h"
  #include "extensions/browser/mime_handler/mime_handler_test_helpers.h"
  #include "extensions/browser/mime_handler/stream_container.h"
@@ -37,7 +16,7 @@
  #endif  // BUILDFLAG(ENABLE_EXTENSIONS)
  
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-@@ -312,7 +315,110 @@
+@@ -312,7 +312,100 @@
    content::BrowserTaskEnvironment task_environment_;
    TestingProfile profile_;
  };
@@ -53,9 +32,9 @@
 +                               {});
 +  }
 +
-+  auto Read(Profile* context) {
-+    return client_.GetHeliumSensorLocationSettings(
-+        context, GURL("https://sensors.test/"));
++  auto Read(Profile* context,
++            const GURL& url = GURL("https://location.test/")) {
++    return client_.GetHeliumSensorLocationSettings(context, url);
 +  }
 +
 +  void EnableOverride() {
@@ -115,32 +94,22 @@
 +  EXPECT_FALSE(private_settings.location);
 +}
 +
-+TEST_F(HeliumSensorLocationTest, AcceptsOnlyTheShapeOfEachSensor) {
++TEST_F(HeliumSensorLocationTest, SiteExceptionKeepsSavedLocationPrivate) {
 +  EnableOverride();
-+  base::DictValue readings;
-+  readings.Set("accelerometer", "[1,2]");
-+  readings.Set("absolute-orientation", "[1,2,3]");
-+  readings.Set("ambient-light", "[12]");
-+  readings.Set("gyroscope", "[1,-2.5,0]");
-+  profile()->GetPrefs()->SetDict(prefs::kHeliumNoiseSensorLocationReadings,
-+                                 std::move(readings));
++  auto* store = profile()->GetPrefs();
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLatitude, 10.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationLongitude, -20.0);
++  store->SetDouble(prefs::kHeliumNoiseSensorLocationAccuracy, 8.0);
++  ASSERT_TRUE(Read(profile()).location);
 +
-+  const auto settings = Read(profile());
-+  using Type = device::mojom::SensorType;
-+  const auto& sensors = settings.sensors;
-+  EXPECT_FALSE(sensors[static_cast<std::size_t>(Type::ACCELEROMETER)].present);
-+  EXPECT_FALSE(sensors[static_cast<std::size_t>(
-+      Type::ABSOLUTE_ORIENTATION_QUATERNION)].present);
-+  const auto& light = sensors[static_cast<std::size_t>(Type::AMBIENT_LIGHT)];
-+  ASSERT_TRUE(light.present);
-+  EXPECT_EQ(1u, light.value_count);
-+  EXPECT_DOUBLE_EQ(12.0, light.values[0]);
-+  const auto& gyro = sensors[static_cast<std::size_t>(Type::GYROSCOPE)];
-+  ASSERT_TRUE(gyro.present);
-+  EXPECT_EQ(3u, gyro.value_count);
-+  EXPECT_DOUBLE_EQ(1.0, gyro.values[0]);
-+  EXPECT_DOUBLE_EQ(-2.5, gyro.values[1]);
-+  EXPECT_DOUBLE_EQ(0.0, gyro.values[2]);
++  HostContentSettingsMapFactory::GetForProfile(profile())
++      ->SetContentSettingDefaultScope(GURL("https://location.test/"), GURL(),
++                                      ContentSettingsType::HELIUM_NOISE,
++                                      CONTENT_SETTING_BLOCK);
++  const auto excepted = Read(profile());
++  EXPECT_FALSE(excepted.enabled);
++  EXPECT_FALSE(excepted.location);
++  EXPECT_TRUE(Read(profile(), GURL("https://other.test/")).location);
 +}
 +
 +}  // namespace
