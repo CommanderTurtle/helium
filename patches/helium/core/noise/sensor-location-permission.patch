@@ -12,7 +12,24 @@
    if (position_override_ && position_override_->is_position() &&
        device::ValidateGeoposition(*position_override_->get_position())) {
      OnLocationUpdate(position_override_.Clone());
-@@ -94,6 +99,7 @@ void InstalledWebappGeolocationBridge::QueryCachedPosition(
+@@ -67,6 +72,16 @@ void InstalledWebappGeolocationBridge::SetHighAccuracyHint(bool high_accuracy) {
+   StartListeningForUpdates();
+ }
+ 
++void InstalledWebappGeolocationBridge::SetProfileRequestPrecision(bool precise) {
++  if (profile_request_precise_ == precise) {
++    return;
++  }
++  profile_request_precise_ = precise;
++  if (using_profile_override_) {
++    OnLocationUpdate(position_override_.Clone());
++  }
++}
++
+ void InstalledWebappGeolocationBridge::QueryNextPosition(
+     QueryNextPositionCallback callback) {
+   if (!position_callback_.is_null()) {
+@@ -94,6 +109,7 @@ void InstalledWebappGeolocationBridge::QueryCachedPosition(
  void InstalledWebappGeolocationBridge::SetOverride(
      device::mojom::GeopositionResultPtr result) {
    CHECK(result);
@@ -20,7 +37,7 @@
    if (current_position_ && !position_callback_.is_null()) {
      ReportCurrentPosition();
    }
-@@ -104,7 +110,20 @@ void InstalledWebappGeolocationBridge::SetOverride(
+@@ -104,7 +120,20 @@ void InstalledWebappGeolocationBridge::SetOverride(
    OnLocationUpdate(position_override_.Clone());
  }
  
@@ -41,7 +58,19 @@
    position_override_.reset();
    StartListeningForUpdates();
  }
-@@ -157,6 +176,9 @@ void InstalledWebappGeolocationBridge::OnNewLocationAvailable(JNIEnv* env,
+@@ -133,7 +162,10 @@ void InstalledWebappGeolocationBridge::OnLocationUpdate(
+   CHECK(context_, base::NotFatalUntil::M162);
+   CHECK(result);
+ 
+-  current_position_ = std::move(result);
++  current_position_ =
++      using_profile_override_
++          ? device::ProfilePositionForClient(*result, profile_request_precise_)
++          : std::move(result);
+ 
+   if (!position_callback_.is_null())
+     ReportCurrentPosition();
+@@ -157,6 +189,9 @@ void InstalledWebappGeolocationBridge::OnNewLocationAvailable(JNIEnv* env,
                                                                double heading,
                                                                bool has_speed,
                                                                double speed) {
@@ -51,7 +80,7 @@
    auto position = device::mojom::Geoposition::New();
    position->latitude = latitude;
    position->longitude = longitude;
-@@ -187,6 +209,9 @@ void InstalledWebappGeolocationBridge::OnNewLocationAvailable(JNIEnv* env,
+@@ -187,6 +222,9 @@ void InstalledWebappGeolocationBridge::OnNewLocationAvailable(JNIEnv* env,
  void InstalledWebappGeolocationBridge::OnNewErrorAvailable(
      JNIEnv* env,
      const std::string& message) {
@@ -74,11 +103,20 @@
    void ClearOverride();
  
    // Handles permission revocations during active use.
-@@ -79,6 +83,8 @@ class InstalledWebappGeolocationBridge : public device::mojom::Geolocation {
+@@ -62,6 +66,7 @@ class InstalledWebappGeolocationBridge : public device::mojom::Geolocation {
+  private:
+   // device::mojom::Geolocation:
+   void SetHighAccuracyHint(bool high_accuracy) override;
++  void SetProfileRequestPrecision(bool precise) override;
+   void QueryNextPosition(QueryNextPositionCallback callback) override;
+   void QueryCachedPosition(QueryCachedPositionCallback callback) override;
+ 
+@@ -79,6 +84,9 @@ class InstalledWebappGeolocationBridge : public device::mojom::Geolocation {
    // Set if SetOverride() has been called and ClearOverride() has not
    // subsequently been called, `nullptr` otherwise.
    device::mojom::GeopositionResultPtr position_override_;
 +  bool using_profile_override_ = false;
++  bool profile_request_precise_ = true;
 +  bool has_precise_permission_ = false;
  
    device::mojom::GeopositionResultPtr current_position_;
@@ -186,6 +224,29 @@
  };
  
  #endif  // CHROME_BROWSER_WEBAPPS_INSTALLABLE_INSTALLED_WEBAPP_GEOLOCATION_CONTEXT_H_
+--- a/components/language/content/browser/test_utils.h
++++ b/components/language/content/browser/test_utils.h
+@@ -24,6 +24,7 @@ class MockGeoLocation : public device::mojom::Geolocation {
+ 
+   // device::mojom::Geolocation implementation:
+   void SetHighAccuracyHint(bool high_accuracy) override;
++  void SetProfileRequestPrecision(bool) override {}
+   void QueryNextPosition(QueryNextPositionCallback callback) override;
+   void QueryCachedPosition(QueryCachedPositionCallback callback) override;
+ 
+--- a/content/browser/geolocation/geolocation_service_impl.cc
++++ b/content/browser/geolocation/geolocation_service_impl.cc
+@@ -57,6 +57,10 @@ class GeolocationServiceImpl::GeolocationProxy
+   void SetHighAccuracyHint(bool high_accuracy) override {
+     geolocation_impl_remote_->SetHighAccuracyHint(high_accuracy);
+   }
++
++  void SetProfileRequestPrecision(bool precise) override {
++    geolocation_impl_remote_->SetProfileRequestPrecision(precise);
++  }
+   void QueryCachedPosition(QueryCachedPositionCallback callback) override {
+     geolocation_impl_remote_->QueryCachedPosition(std::move(callback));
+   }
 --- a/services/device/geolocation/geolocation_context.cc
 +++ b/services/device/geolocation/geolocation_context.cc
 @@ -36,6 +36,8 @@ void GeolocationContext::BindGeolocation(
@@ -275,7 +336,24 @@
  #include "services/device/public/mojom/geoposition.mojom.h"
  
  namespace device {
-@@ -109,7 +110,11 @@ void GeolocationImpl::QueryNextPosition(QueryNextPositionCallback callback) {
+@@ -91,6 +92,16 @@ void GeolocationImpl::SetHighAccuracyHint(bool high_accuracy) {
+   StartListeningForUpdates();
+ }
+ 
++void GeolocationImpl::SetProfileRequestPrecision(bool precise) {
++  if (profile_request_precise_ == precise) {
++    return;
++  }
++  profile_request_precise_ = precise;
++  if (using_profile_override_) {
++    OnLocationUpdate(*position_override_);
++  }
++}
++
+ void GeolocationImpl::QueryNextPosition(QueryNextPositionCallback callback) {
+   if (!position_callback_.is_null()) {
+     DVLOG(1) << "Overlapped call to QueryNextPosition!";
+@@ -109,7 +120,11 @@ void GeolocationImpl::QueryNextPosition(QueryNextPositionCallback callback) {
  void GeolocationImpl::QueryCachedPosition(
      QueryCachedPositionCallback callback) {
    if (position_override_) {
@@ -288,7 +366,7 @@
      return;
    }
  
-@@ -133,6 +138,7 @@ void GeolocationImpl::QueryCachedPosition(
+@@ -133,6 +148,7 @@ void GeolocationImpl::QueryCachedPosition(
  }
  
  void GeolocationImpl::SetOverride(const mojom::GeopositionResult& result) {
@@ -296,7 +374,7 @@
    if (!position_callback_.is_null()) {
      if (!current_result_) {
        current_result_ =
-@@ -149,7 +155,19 @@ void GeolocationImpl::SetOverride(const mojom::GeopositionResult& result) {
+@@ -149,7 +165,19 @@ void GeolocationImpl::SetOverride(const mojom::GeopositionResult& result) {
    OnLocationUpdate(*position_override_);
  }
  
@@ -316,27 +394,27 @@
    position_override_.reset();
    StartListeningForUpdates();
  }
-@@ -198,7 +216,10 @@ void GeolocationImpl::OnLocationUpdate(const mojom::GeopositionResult& result) {
+@@ -198,8 +226,12 @@ void GeolocationImpl::OnLocationUpdate(const mojom::GeopositionResult& result) {
      return;
    }
  
 -  current_result_ = result.Clone();
+-  if (position_override_ && current_result_->is_position() &&
 +  current_result_ =
 +      using_profile_override_
 +          ? ProfilePositionForClient(result, AllowPreciseProfilePosition())
 +          : result.Clone();
-   if (position_override_ && current_result_->is_position() &&
++  if (position_override_ && !using_profile_override_ &&
++      current_result_->is_position() &&
        base::FeatureList::IsEnabled(
            content_settings::features::kApproximateGeolocationPermission)) {
-@@ -217,6 +238,13 @@ void GeolocationImpl::OnLocationUpdate(const mojom::GeopositionResult& result) {
+     // Normal provider updates already have `is_precise` set by
+@@ -217,6 +249,10 @@ void GeolocationImpl::OnLocationUpdate(const mojom::GeopositionResult& result) {
    }
  }
  
 +bool GeolocationImpl::AllowPreciseProfilePosition() const {
-+  return has_precise_permission_ &&
-+         (high_accuracy_hint_ ||
-+          !base::FeatureList::IsEnabled(
-+              content_settings::features::kApproximateGeolocationPermission));
++  return has_precise_permission_ && profile_request_precise_;
 +}
 +
  void GeolocationImpl::ReportCurrentPosition() {
@@ -352,7 +430,15 @@
    void ClearOverride();
  
    // Called by GeolocationContext when the permission has changed.
-@@ -55,6 +56,7 @@ class GeolocationImpl : public mojom::Geolocation {
+@@ -48,6 +49,7 @@ class GeolocationImpl : public mojom::Geolocation {
+  private:
+   // mojom::Geolocation:
+   void SetHighAccuracyHint(bool high_accuracy) override;
++  void SetProfileRequestPrecision(bool precise) override;
+   void QueryNextPosition(QueryNextPositionCallback callback) override;
+   void QueryCachedPosition(QueryCachedPositionCallback callback) override;
+ 
+@@ -55,6 +57,7 @@ class GeolocationImpl : public mojom::Geolocation {
  
    void OnLocationUpdate(const mojom::GeopositionResult& result);
    void ReportCurrentPosition();
@@ -360,11 +446,12 @@
  
    // The binding between this object and the other end of the pipe.
    mojo::Receiver<mojom::Geolocation> receiver_;
-@@ -76,6 +78,7 @@ class GeolocationImpl : public mojom::Geolocation {
+@@ -76,6 +79,8 @@ class GeolocationImpl : public mojom::Geolocation {
    // Set if SetOverride() has been called and ClearOverride() has not
    // subsequently been called, `nullptr` otherwise.
    mojom::GeopositionResultPtr position_override_;
 +  bool using_profile_override_ = false;
++  bool profile_request_precise_ = true;
  
    mojom::GeopositionResultPtr current_result_;
  
@@ -381,7 +468,7 @@
    mojom::GeopositionResultPtr MakeGeoposition(double latitude,
                                                double longitude) const {
      auto position = mojom::Geoposition::New();
-@@ -447,6 +451,64 @@ TEST_F(GeolocationImplTest,
+@@ -447,6 +451,98 @@ TEST_F(GeolocationImplTest,
              mojom::GeopositionErrorCode::kPositionUnavailable);
  }
  
@@ -419,6 +506,38 @@
 +  EXPECT_EQ(cached(), unavailable);
 +}
 +
++TEST_P(GeolocationImplTestWithApproxLocation,
++       SavedPointRequiresPermissionAndRequestModeNotHighPower) {
++  const auto point = MakeGeoposition(41, 74);
++  const auto unavailable =
++      MakeGeopositionError(mojom::GeopositionErrorCode::kPositionUnavailable);
++  SetProfileOverride(point.Clone());
++  auto check_both = [&](const mojom::GeopositionResultPtr& expected) {
++    TestFuture<mojom::GeopositionResultPtr> live;
++    geolocation()->QueryNextPosition(live.GetCallback());
++    EXPECT_EQ(live.Get(), expected);
++    TestFuture<mojom::GeopositionResultPtr> cache;
++    geolocation()->QueryCachedPosition(cache.GetCallback());
++    EXPECT_EQ(cache.Get(), expected);
++  };
++
++  // Default getCurrentPosition(), including a browser with granular site
++  // permissions but no web-visible accuracyMode API: no power hint is sent.
++  check_both(point);
++  geolocation()->SetHighAccuracyHint(false);
++  check_both(point);
++
++  // An explicitly approximate request is different from a low-power hint.
++  geolocation()->SetProfileRequestPrecision(false);
++  geolocation()->SetHighAccuracyHint(true);
++  check_both(unavailable);
++  geolocation()->SetProfileRequestPrecision(true);
++  check_both(point);
++  OnPermissionUpdated(mojom::GeolocationPermissionLevel::kApproximate);
++  geolocation()->SetHighAccuracyHint(false);
++  check_both(unavailable);
++}
++
 +TEST_F(GeolocationImplTest, DebuggerAndProfileOverridesReleaseIndependently) {
 +  auto profile = MakeGeoposition(41, 74);
 +  auto debugger = MakeGeoposition(12, 34);
@@ -430,11 +549,13 @@
 +  };
 +  SetProfileOverride(profile.Clone());
 +  SetOverride(*debugger);
++  geolocation()->SetProfileRequestPrecision(false);
 +  EXPECT_EQ(cached(), debugger);
 +  SetProfileOverride(nullptr);
 +  EXPECT_EQ(cached(), debugger);
 +  SetProfileOverride(profile.Clone());
 +  EXPECT_EQ(cached(), debugger);
++  geolocation()->SetProfileRequestPrecision(true);
 +  ClearOverride();
 +  EXPECT_EQ(cached(), profile);
 +  SetProfileOverride(nullptr);
@@ -446,6 +567,16 @@
  TEST_F(GeolocationImplTest,
         QueryCachedPositionApproximatePermissionApproximateResult) {
    BindGeolocation(/*has_precise_permission=*/false);
+--- a/services/device/geolocation/public_ip_address_geolocator.h
++++ b/services/device/geolocation/public_ip_address_geolocator.h
+@@ -47,6 +47,7 @@ class PublicIpAddressGeolocator : public mojom::Geolocation {
+   void QueryNextPosition(QueryNextPositionCallback callback) override;
+   void QueryCachedPosition(QueryCachedPositionCallback callback) override;
+   void SetHighAccuracyHint(bool high_accuracy) override;
++  void SetProfileRequestPrecision(bool) override {}
+ 
+   // Callback to register with PublicIpAddressLocationNotifier.
+   void OnPositionUpdate(mojom::GeopositionResultPtr result);
 --- a/services/device/public/cpp/geolocation/geoposition.cc
 +++ b/services/device/public/cpp/geolocation/geoposition.cc
 @@ -12,4 +12,14 @@ bool ValidateGeoposition(const mojom::Geoposition& position) {
@@ -481,17 +612,21 @@
  #endif  // SERVICES_DEVICE_PUBLIC_CPP_GEOLOCATION_GEOPOSITION_H_
 --- a/services/device/public/cpp/test/scoped_geolocation_overrider.cc
 +++ b/services/device/public/cpp/test/scoped_geolocation_overrider.cc
-@@ -35,7 +35,8 @@ class ScopedGeolocationOverrider::FakeGeolocationContext
+@@ -35,7 +35,12 @@ class ScopedGeolocationOverrider::FakeGeolocationContext
    ~FakeGeolocationContext() override;
  
    void UpdateLocation(mojom::GeopositionResultPtr result);
 -  const mojom::GeopositionResult* GetGeoposition(bool high_accuracy_hint) const;
 +  mojom::GeopositionResultPtr GetGeoposition(bool high_accuracy_hint,
-+                                             bool has_precise_permission) const;
++                                             bool allow_precise) const;
++  bool UsesProfile(bool high_accuracy_hint) const {
++    return profile_result_ && !override_result_ &&
++           !(high_accuracy_hint && high_accuracy_override_result_);
++  }
  
    void Pause();
    void Resume();
-@@ -47,8 +48,6 @@ class ScopedGeolocationOverrider::FakeGeolocationContext
+@@ -47,8 +52,6 @@ class ScopedGeolocationOverrider::FakeGeolocationContext
    void OnDisconnect(FakeGeolocation* impl);
  
    // mojom::GeolocationContext implementation:
@@ -500,7 +635,7 @@
    void BindGeolocation(mojo::PendingReceiver<mojom::Geolocation> receiver,
                         const url::Origin& requesting_origin,
                         mojom::GeolocationClientId client_id,
-@@ -59,6 +58,7 @@ class ScopedGeolocationOverrider::FakeGeolocationContext
+@@ -59,6 +62,7 @@ class ScopedGeolocationOverrider::FakeGeolocationContext
    void SetOverride(mojom::GeopositionResultPtr result) override;
    void SetHighAccuracyOverride(mojom::GeopositionResultPtr result);
    void ClearOverride() override;
@@ -508,7 +643,7 @@
  
    bool is_paused() const { return is_paused_; }
    void set_close_callback(base::RepeatingClosure callback) {
-@@ -82,6 +82,7 @@ class ScopedGeolocationOverrider::FakeGeolocationContext
+@@ -82,6 +86,7 @@ class ScopedGeolocationOverrider::FakeGeolocationContext
    // |override_result_| enables overriding the override set by this class, as
    // required by the mojom::GeolocationContext interface.
    mojom::GeopositionResultPtr override_result_;
@@ -516,7 +651,7 @@
    // Optionally allows to set a different override value to be returned if
    // enableHighAccuracy=true.
    mojom::GeopositionResultPtr high_accuracy_override_result_;
-@@ -95,7 +96,8 @@ class ScopedGeolocationOverrider::FakeGeolocation : public mojom::Geolocation {
+@@ -95,7 +100,8 @@ class ScopedGeolocationOverrider::FakeGeolocation : public mojom::Geolocation {
   public:
    FakeGeolocation(mojo::PendingReceiver<mojom::Geolocation> receiver,
                    const url::Origin& requesting_origin,
@@ -526,7 +661,7 @@
    ~FakeGeolocation() override;
  
    void OnDisconnect();
-@@ -103,6 +105,9 @@ class ScopedGeolocationOverrider::FakeGeolocation : public mojom::Geolocation {
+@@ -103,11 +109,15 @@ class ScopedGeolocationOverrider::FakeGeolocation : public mojom::Geolocation {
  
    void UpdateLocation();
    void OnPermissionRevoked();
@@ -536,15 +671,22 @@
  
    // mojom::Geolocation implementation:
    void QueryNextPosition(QueryNextPositionCallback callback) override;
-@@ -115,6 +120,7 @@ class ScopedGeolocationOverrider::FakeGeolocation : public mojom::Geolocation {
+   void QueryCachedPosition(QueryCachedPositionCallback callback) override;
+   void SetHighAccuracyHint(bool high_accuracy) override;
++  void SetProfileRequestPrecision(bool precise) override;
+   const url::Origin& origin() const { return origin_; }
+ 
+  private:
+@@ -115,6 +125,8 @@ class ScopedGeolocationOverrider::FakeGeolocation : public mojom::Geolocation {
  
    const url::Origin origin_;
    raw_ptr<FakeGeolocationContext> context_;
 +  bool has_precise_permission_;
++  bool profile_request_precise_ = true;
    bool needs_update_ = true;
    bool high_accuracy_hint_ = false;
    QueryNextPositionCallback position_callback_;
-@@ -227,17 +233,19 @@ void ScopedGeolocationOverrider::FakeGeolocationContext::OnDisconnect(
+@@ -227,17 +239,19 @@ void ScopedGeolocationOverrider::FakeGeolocationContext::OnDisconnect(
      close_callback_.Run();
  }
  
@@ -553,7 +695,7 @@
  ScopedGeolocationOverrider::FakeGeolocationContext::GetGeoposition(
 -    bool high_accuracy_hint) const {
 +    bool high_accuracy_hint,
-+    bool has_precise_permission) const {
++    bool allow_precise) const {
    if (high_accuracy_hint && high_accuracy_override_result_) {
 -    return high_accuracy_override_result_.get();
 +    return high_accuracy_override_result_.Clone();
@@ -565,12 +707,12 @@
 -
 -  return result_.get();
 +  return profile_result_
-+             ? ProfilePositionForClient(*profile_result_, has_precise_permission)
++             ? ProfilePositionForClient(*profile_result_, allow_precise)
 +             : result_.Clone();
  }
  
  void ScopedGeolocationOverrider::FakeGeolocationContext::BindForOverrideService(
-@@ -250,19 +258,14 @@ void ScopedGeolocationOverrider::FakeGeolocationContext::BindGeolocation(
+@@ -250,19 +264,14 @@ void ScopedGeolocationOverrider::FakeGeolocationContext::BindGeolocation(
      const url::Origin& requesting_origin,
      mojom::GeolocationClientId client_id,
      bool has_precise_permission) {
@@ -593,7 +735,7 @@
      if (origin != impl->origin()) {
        return false;
      }
-@@ -270,6 +273,11 @@ void ScopedGeolocationOverrider::FakeGeolocationContext::OnPermissionUpdated(
+@@ -270,6 +279,11 @@ void ScopedGeolocationOverrider::FakeGeolocationContext::OnPermissionUpdated(
        impl->OnPermissionRevoked();
        return true;
      }
@@ -605,7 +747,7 @@
      return false;
    });
    return;
-@@ -294,6 +302,21 @@ void ScopedGeolocationOverrider::FakeGeolocationContext::
+@@ -294,6 +308,21 @@ void ScopedGeolocationOverrider::FakeGeolocationContext::
  
  void ScopedGeolocationOverrider::FakeGeolocationContext::ClearOverride() {
    override_result_.reset();
@@ -627,7 +769,7 @@
  }
  
  void ScopedGeolocationOverrider::FakeGeolocationContext::Pause() {
-@@ -315,8 +338,11 @@ size_t ScopedGeolocationOverrider::FakeGeolocationContext::
+@@ -315,8 +344,11 @@ size_t ScopedGeolocationOverrider::FakeGeolocationContext::
  ScopedGeolocationOverrider::FakeGeolocation::FakeGeolocation(
      mojo::PendingReceiver<mojom::Geolocation> receiver,
      const url::Origin& requesting_origin,
@@ -641,14 +783,14 @@
    receiver_.Bind(std::move(receiver));
    receiver_.set_disconnect_handler(
        base::BindOnce(&ScopedGeolocationOverrider::FakeGeolocation::OnDisconnect,
-@@ -343,13 +369,13 @@ void ScopedGeolocationOverrider::FakeGeolocation::
+@@ -343,13 +375,13 @@ void ScopedGeolocationOverrider::FakeGeolocation::
    if (position_callback_.is_null())
      return;
  
 -  const mojom::GeopositionResult* result =
 -      context_->GetGeoposition(high_accuracy_hint_);
-+  auto result =
-+      context_->GetGeoposition(high_accuracy_hint_, has_precise_permission_);
++  auto result = context_->GetGeoposition(
++      high_accuracy_hint_, has_precise_permission_ && profile_request_precise_);
    if (!result) {
      return;
    }
@@ -658,20 +800,49 @@
    needs_update_ = false;
  }
  
-@@ -381,10 +407,10 @@ void ScopedGeolocationOverrider::FakeGeolocation::QueryNextPosition(
+@@ -381,10 +413,10 @@ void ScopedGeolocationOverrider::FakeGeolocation::QueryNextPosition(
  void ScopedGeolocationOverrider::FakeGeolocation::QueryCachedPosition(
      QueryCachedPositionCallback callback) {
    context_->IncrementQueryCachedPositionCount();
 -  const mojom::GeopositionResult* result =
 -      context_->GetGeoposition(high_accuracy_hint_);
-+  auto result =
-+      context_->GetGeoposition(high_accuracy_hint_, has_precise_permission_);
++  auto result = context_->GetGeoposition(
++      high_accuracy_hint_, has_precise_permission_ && profile_request_precise_);
    if (result && result->is_position()) {
 -    std::move(callback).Run(result->Clone());
 +    std::move(callback).Run(std::move(result));
      return;
    }
  
+@@ -393,6 +425,16 @@ void ScopedGeolocationOverrider::FakeGeolocation::QueryCachedPosition(
+           mojom::GeopositionErrorCode::kPositionUnavailable, "", "")));
+ }
+ 
++void ScopedGeolocationOverrider::FakeGeolocation::SetProfileRequestPrecision(
++    bool precise) {
++  if (profile_request_precise_ != precise) {
++    profile_request_precise_ = precise;
++    if (context_->UsesProfile(high_accuracy_hint_)) {
++      UpdateLocation();
++    }
++  }
++}
++
+ void ScopedGeolocationOverrider::FakeGeolocation::SetHighAccuracyHint(
+     bool high_accuracy) {
+   high_accuracy_hint_ = high_accuracy;
+--- a/services/device/public/mojom/geolocation.mojom
++++ b/services/device/public/mojom/geolocation.mojom
+@@ -36,4 +36,9 @@ interface Geolocation {
+   // Returns a cached position immediately without triggering active scans.
+   // Returns an error if no cached position is available.
+   QueryCachedPosition() => (GeopositionResult result);
++
++  // Maximum precision requested by the document for a saved profile point.
++  // Independent of the provider power hint. A site permission still caps
++  // every request. Clients without an explicit accuracy mode need not call.
++  SetProfileRequestPrecision(bool precise);
+ };
 --- a/services/device/public/mojom/geolocation_context.mojom
 +++ b/services/device/public/mojom/geolocation_context.mojom
 @@ -56,4 +56,9 @@ interface GeolocationContext {
@@ -684,3 +855,34 @@
 +  // A debugger override, if present, continues to take precedence.
 +  SetProfileOverride(GeopositionResult? result);
  };
+--- a/third_party/blink/renderer/core/geolocation/geolocation.cc
++++ b/third_party/blink/renderer/core/geolocation/geolocation.cc
+@@ -706,12 +706,19 @@ bool Geolocation::EnsureGeolocationConnection() {
+         geolocation_service_.BindNewPipeAndPassReceiver(task_runner));
+   }
+ 
++  const auto requested_accuracy = GetAccuracyLevel();
+   geolocation_service_->CreateGeolocation(
+       geolocation_.BindNewPipeAndPassReceiver(std::move(task_runner)),
+-      LocalFrame::HasTransientUserActivation(GetFrame()), GetAccuracyLevel(),
++      LocalFrame::HasTransientUserActivation(GetFrame()), requested_accuracy,
+       blink::BindOnce(&Geolocation::OnGeolocationPermissionStatusUpdated,
+                       WrapWeakPersistent(this)));
+ 
++  // The first approximate request may not change the default accuracy hint.
++  // Queue its explicit ceiling on the new pipe before the first query.
++  if (requested_accuracy == mojom::blink::GeolocationAccuracy::kApproximate) {
++    geolocation_->SetProfileRequestPrecision(false);
++  }
++
+   geolocation_.set_disconnect_handler(blink::BindOnce(
+       &Geolocation::OnGeolocationConnectionError, WrapWeakPersistent(this)));
+ 
+@@ -865,6 +872,7 @@ void Geolocation::UpdateAccuracyHint() {
+       const bool high_accuracy =
+           (accuracy_ == mojom::blink::GeolocationAccuracy::kPrecise);
+       if (geolocation_.is_bound()) {
++        geolocation_->SetProfileRequestPrecision(high_accuracy);
+         geolocation_->SetHighAccuracyHint(high_accuracy);
+       }
+     }
