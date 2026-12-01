@@ -202,6 +202,7 @@ helium/core/noise/audio.patch
 helium/core/noise/hardware-concurrency.patch
 helium/core/noise/sensor-location-permission.patch
 helium/core/noise/sensor-location.patch
+helium/core/noise/sensor-location-session.patch
 helium/core/noise/sensor-location-unittest.patch
 
 helium/core/network/disable-ech-flag.patch
