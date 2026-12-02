@@ -41,6 +41,8 @@ constexpr const char kEnableCacheEncryptionCommandLine[] =
 constexpr const char kHeliumNoiseCommandLine[] = "helium-noise";
 constexpr const char kHeliumNoiseCanvasCommandLine[] = "helium-noise-canvas";
 constexpr const char kHeliumNoiseAudioCommandLine[] = "helium-noise-audio";
+constexpr const char kHeliumNoiseSensorLocationCommandLine[] =
+    "helium-noise-sensor-location";
 constexpr const char kHeliumNoiseCpuCoresCommandLine[] =
     "helium-noise-hw-concurrency";
 
