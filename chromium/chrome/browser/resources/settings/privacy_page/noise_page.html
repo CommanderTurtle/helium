@@ -10,7 +10,71 @@
   #description p + p {
     margin-top: var(--cr-section-vertical-padding);
   }
+
+  .sensor-summary {
+    cursor: pointer;
+    font-weight: 500;
+    padding: var(--cr-section-vertical-padding) var(--cr-section-padding);
+  }
+
+  .sensor-form {
+    display: grid;
+    gap: var(--cr-section-vertical-padding);
+    padding: var(--cr-section-vertical-padding) var(--cr-section-padding);
+  }
+
+  .sensor-columns {
+    display: grid;
+    gap: var(--cr-section-padding);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  }
+
+  .sensor-columns fieldset {
+    border: 0;
+    margin: 0;
+    min-inline-size: 0;
+    padding: 0;
+  }
+
+  .sensor-columns legend {
+    font-weight: 500;
+    margin-block-end: var(--cr-section-vertical-padding);
+    padding: 0;
+  }
+
+  .sensor-group {
+    display: grid;
+    gap: var(--cr-section-vertical-padding);
+  }
+
+  .sensor-grid {
+    display: grid;
+    gap: var(--cr-section-vertical-padding);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  }
+
+  .sensor-actions {
+    align-items: end;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--cr-section-vertical-padding);
+  }
+
+  .sensor-actions label, .sensor-actions cr-input {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+  }
+
+  .sensor-actions label {
+    display: grid;
+    gap: 4px;
+  }
+
+  .sensor-form p {
+    margin: 0;
+  }
 </style>
+<style include="md-select"></style>
 
 <settings-subpage page-title="$i18n{noiseTitle}"
     route-path$="[[routePath]]">
@@ -24,6 +88,94 @@
     <p>$i18n{noiseDescription}</p>
     <p id="disclaimer">$i18n{noiseDisclaimer}</p>
   </div>
+
+  <details id="sensorSettings">
+    <summary class="sensor-summary">$i18n{noiseSensorTitle}</summary>
+    <div inert$="[[profileControlsInert_(sensorSelected_, profileBusy_)]]"
+        aria-busy$="[[profileBusy_]]">
+      <settings-toggle-button id="sensorToggle"
+          pref-key="helium.noise.sensor_location.enabled"
+          label="$i18n{noiseSensorToggleDescription}"
+          sub-label="$i18n{noiseSensorDescription}"></settings-toggle-button>
+
+      <div class="sensor-form">
+        <div class="sensor-actions">
+          <label>$i18n{noiseSensorProfileLabel}
+            <select id="sensorProfileSelect" class="md-select"
+                value="[[sensorSelected_.value]]" on-change="onSensorProfileSelected_">
+              <option value="">$i18n{noiseSensorProfileNoneLabel}</option>
+              <template is="dom-repeat" items="[[sensorProfileNames_]]">
+                <option value$="[[item]]"
+                    selected="[[isSelectedName_(item, sensorSelected_)]]">[[item]]</option>
+              </template>
+            </select>
+          </label>
+          <cr-button id="sensorProfileUpdate" hidden$="[[!sensorSelected_.value]]"
+              on-click="onSensorProfileUpdate_">$i18n{noiseSensorProfileUpdate}</cr-button>
+          <cr-button id="sensorProfileDelete" hidden$="[[!sensorSelected_.value]]"
+              on-click="onSensorProfileDelete_">$i18n{noiseSensorProfileDelete}</cr-button>
+        </div>
+
+        <div class="sensor-columns">
+          <fieldset>
+            <legend>$i18n{noiseSensorCoordinatesTitle}</legend>
+            <div class="sensor-group">
+              <div class="sensor-grid">
+                <cr-input id="sensorLatitude" data-field="latitude" type="number" min="-90" max="90"
+                    label="$i18n{noiseSensorLatitudeLabel}"
+                    value="[[unsetSentinelValue_(sensorLatitude_, -91)]]"
+                    error-message="$i18n{noiseSensorLocationInvalid}"
+                    on-change="onSensorNumberFieldChanged_"></cr-input>
+                <cr-input id="sensorLongitude" data-field="longitude" type="number" min="-180" max="180"
+                    label="$i18n{noiseSensorLongitudeLabel}"
+                    value="[[unsetSentinelValue_(sensorLongitude_, -181)]]"
+                    error-message="$i18n{noiseSensorLocationInvalid}"
+                    on-change="onSensorNumberFieldChanged_"></cr-input>
+                <cr-input id="sensorAccuracy" data-field="accuracy" type="number" min="0"
+                    label="$i18n{noiseSensorAccuracyLabel}"
+                    value="[[unsetSentinelValue_(sensorAccuracy_, -1)]]"
+                    error-message="$i18n{noiseSensorLocationInvalid}"
+                    on-change="onSensorNumberFieldChanged_"></cr-input>
+              </div>
+              <p class="cr-secondary-text">$i18n{noiseSensorLocationNote}</p>
+            </div>
+          </fieldset>
+          <fieldset aria-describedby="sensorRegionNote">
+            <legend>$i18n{noiseSensorRegionTitle}</legend>
+            <div class="sensor-group">
+              <p id="sensorRegionNote" class="cr-secondary-text">$i18n{noiseSensorRegionNote}</p>
+              <div class="sensor-grid">
+                <cr-input id="sensorTimezone" data-field="timezone" maxlength="255"
+                    label="$i18n{noiseSensorTimezoneLabel}" placeholder="$i18n{noiseSensorRegionDefault}"
+                    value="[[sensorTimezone_.value]]"
+                    error-message="$i18n{noiseSensorTimezoneInvalid}"
+                    on-change="onSensorRegionFieldChanged_"></cr-input>
+                <cr-input id="sensorLocale" data-field="locale" maxlength="255"
+                    label="$i18n{noiseSensorLocaleLabel}" placeholder="$i18n{noiseSensorRegionDefault}"
+                    value="[[sensorLocale_.value]]"
+                    error-message="$i18n{noiseSensorLocaleInvalid}"
+                    on-change="onSensorRegionFieldChanged_"></cr-input>
+              </div>
+              <div class="sensor-actions">
+                <cr-button on-click="onClearRegion_">$i18n{noiseSensorRegionClear}</cr-button>
+              </div>
+              <p class="cr-secondary-text">$i18n{noiseSensorRegionHint}</p>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="sensor-actions">
+          <cr-input id="sensorProfileName" maxlength="128"
+              label="$i18n{noiseSensorProfileName}" on-input="clearProfileError_">
+          </cr-input>
+          <cr-button id="sensorProfileAdd"
+              on-click="onSensorProfileAdd_">$i18n{noiseSensorProfileAdd}</cr-button>
+        </div>
+        <p role="alert" hidden$="[[!profileError_]]">[[profileError_]]</p>
+        <p class="cr-secondary-text">$i18n{noiseSensorReloadNote}</p>
+      </div>
+    </div>
+  </details>
 
   <category-setting-exceptions
       category="[[contentSettingsTypesEnum_.HELIUM_NOISE]]"
