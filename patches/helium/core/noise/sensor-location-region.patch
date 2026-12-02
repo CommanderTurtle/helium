@@ -35,7 +35,7 @@
    // from memory usually when re-opening a saved browser session.
 --- /dev/null
 +++ b/content/browser/helium_noise/location_region_session.cc
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,141 @@
 +// Copyright 2026 The Helium Authors
 +// You can use, redistribute, and/or modify this source code under
 +// the terms of the GPL-3.0 license that can be found in the LICENSE file.
@@ -82,6 +82,14 @@
 +  return frame && contents_ && frame->IsInPrimaryMainFrame() &&
 +         WebContents::FromRenderFrameHost(frame) == contents_.get() &&
 +         !frame->GetWebUI() && frame->GetLastCommittedOrigin() == origin_;
++}
++
++bool LocationRegionSession::MayReadLocalFiles() {
++  return false;
++}
++
++bool LocationRegionSession::MayWriteLocalFiles() {
++  return false;
 +}
 +
 +void LocationRegionSession::Apply(const std::string& timezone,
@@ -205,8 +213,8 @@
 +
 +  bool MayAttachToURL(const GURL& url, bool is_webui) override;
 +  bool MayAttachToRenderFrameHost(RenderFrameHost* frame) override;
-+  bool MayReadLocalFiles() override { return false; }
-+  bool MayWriteLocalFiles() override { return false; }
++  bool MayReadLocalFiles() override;
++  bool MayWriteLocalFiles() override;
 +  void AgentHostClosed(DevToolsAgentHost* host) override;
 +  void DispatchProtocolMessage(DevToolsAgentHost* host,
 +                               base::span<const uint8_t> message) override;
