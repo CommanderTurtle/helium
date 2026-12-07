@@ -307,7 +307,8 @@
    mojo::AssociatedRemote<blink::mojom::ContextMenuClient> context_menu_client_;
 --- a/content/public/browser/content_browser_client.cc
 +++ b/content/public/browser/content_browser_client.cc
-@@ -2066,6 +2066,13 @@ bool ContentBrowserClient::HeliumNoiseEn
+@@ -2093,6 +2093,13 @@
+     const GURL& origin) {
    return base::FeatureList::IsEnabled(blink::features::kHeliumNoise);
  }
  
@@ -318,9 +319,8 @@
 +  return HeliumSensorLocationSettings();
 +}
 +
- bool ContentBrowserClient::UsePrefetchPrerenderIntegration() {
-   return false;
- }
+ #if !BUILDFLAG(IS_ANDROID)
+ bool ContentBrowserClient::ShouldDisallowCredentialRequest(
 --- a/content/public/browser/content_browser_client.h
 +++ b/content/public/browser/content_browser_client.h
 @@ -44,6 +44,7 @@
@@ -331,7 +331,7 @@
  #include "content/public/browser/keep_alive_request_tracker.h"
  #include "content/public/browser/legacy_tech_cookie_issue_details.h"
  #include "content/public/browser/login_delegate.h"
-@@ -3369,6 +3370,11 @@ class CONTENT_EXPORT ContentBrowserClien
+@@ -3405,6 +3406,11 @@ class CONTENT_EXPORT ContentBrowserClien
    virtual bool HeliumNoiseEnabled(BrowserContext* browser_context,
                                    const GURL& origin);
  
@@ -340,9 +340,9 @@
 +      BrowserContext* browser_context,
 +      const GURL& origin);
 +
-   // Returns true if PrefetchPrerenderIntegration should be allowed, this
-   // allows a prerender fall back to prefetch if available.
-   virtual bool UsePrefetchPrerenderIntegration();
+ #if !BUILDFLAG(IS_ANDROID)
+   // Gives the content embedder a chance to disallow a credential request,
+   // for example if there's an active actor task in the tab associated with
 --- a/third_party/blink/common/features.cc
 +++ b/third_party/blink/common/features.cc
 @@ -67,6 +67,8 @@ BASE_FEATURE(kHeliumNoiseAudio,
@@ -374,9 +374,9 @@
 +      content::BrowserContext* browser_context,
 +      const GURL& origin) override;
 +
-   bool UsePrefetchPrerenderIntegration() override;
- 
  #if !BUILDFLAG(IS_ANDROID)
+   bool ShouldDisallowCredentialRequest(
+       content::WebContents* web_contents) override;
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
 @@ -216,6 +216,7 @@ source_set("browser_sources") {
