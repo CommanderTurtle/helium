@@ -1,0 +1,160 @@
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -2109,6 +2109,92 @@
+     <message name="IDS_SETTINGS_NOISE_ALLOW_OVERRIDES_TITLE" desc="Title above the list of sites where fingerprinting protection is explicitly allowed, overriding broader site exceptions.">
+       Overrides to allow fingerprinting protection
+     </message>
++
++    <!-- Helium location override -->
++    <message name="IDS_SETTINGS_NOISE_SENSOR_TITLE" desc="Title of the location override section.">
++      Location
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_TOGGLE_DESCRIPTION" desc="Label of the location override switch.">
++      Use a custom location on protected sites
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_DESCRIPTION" desc="Explains permission and private window behavior.">
++      Sites still need permission to read your location. Private windows do not use this preset.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_RELOAD_NOTE" desc="Explains when location changes reach a page.">
++      Reload open pages to see all changes. Your IP address is unchanged.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_LOCATION_NOTE" desc="Explains when an enabled location override withholds a position.">
++      Location is unavailable without complete coordinates, accuracy and precise location permission.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_NAME" desc="Label for the name of a new saved location.">
++      Save location as
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_DUPLICATE" desc="Message shown when a location profile name is already in use.">
++      That name is already in use. Select the saved location and choose Update.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_LOCATION_INVALID" desc="Error shown when a location field is invalid.">
++      Enter a value in range. This change was not saved.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_INVALID" desc="When a location cannot be saved or selected.">
++      Check the highlighted fields and enter valid coordinates and accuracy.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_WRITE_FAILED" desc="Shown when a location preference could not be written.">
++      The location change did not finish. Check the active values and try again.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_LABEL" desc="Label for choosing a saved location.">
++      Saved location
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_NONE_LABEL" desc="Entry in the saved profile dropdown meaning the manually entered values are in use.">
++      Manually entered
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_ADD" desc="Saves the displayed coordinates under a new name.">
++      Save
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_UPDATE" desc="Button that overwrites the selected named profile with the current values.">
++      Update
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_PROFILE_DELETE" desc="Removes the named preset without clearing the displayed coordinates.">
++      Delete preset
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_LATITUDE_LABEL" desc="Label of the latitude field of the fixed location.">
++      Latitude
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_LONGITUDE_LABEL" desc="Label of the longitude field of the fixed location.">
++      Longitude
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_ACCURACY_LABEL" desc="Label of the accuracy field of the fixed location, in metres.">
++      Accuracy (metres)
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_TIMEZONE_LABEL" desc="Label for an optional IANA time zone in a saved location.">
++      Time zone ID (optional)
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_LOCALE_LABEL" desc="Label for an optional BCP 47 locale in a saved location.">
++      Locale (optional)
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_REGION_NOTE" desc="Explains how an optional region starts tab emulation.">
++      Setting either field attaches DevTools to this tab. Tabs sharing a renderer can share these settings. Clear both to use your system defaults.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_TIMEZONE_INVALID" desc="Error for an unrecognised IANA time zone identifier.">
++      Enter a time zone ID such as Europe/Paris, or leave this blank.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_LOCALE_INVALID" desc="Error for an invalid BCP 47 language tag.">
++      Enter a language tag such as fr-FR, or leave this blank.
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_REGION_DEFAULT" desc="Placeholder for a blank time zone or locale that is not overridden.">
++      Unchanged
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_COORDINATES_TITLE" desc="Labels the grouped latitude, longitude and accuracy inputs.">
++      Coordinates
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_REGION_TITLE" desc="Labels the optional time zone and locale controls.">
++      Region (optional)
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_REGION_HINT" desc="A short reminder below the optional region controls.">
++      Note: leave alone if you don't need these
++    </message>
++    <message name="IDS_SETTINGS_NOISE_SENSOR_REGION_CLEAR" desc="Button that clears both optional region fields.">
++      Clear both fields
++    </message>
+     <message name="IDS_SETTINGS_TITLE_AND_COUNT" desc="The title of a section in the settings page with a count of the total number of items in the section">
+       <ph name="TITLE">$1<ex>Block</ex></ph> - <ph name="COUNT">$2<ex>42</ex></ph>
+     </message>
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -625,6 +625,22 @@ const PrefsUtil::TypedPrefMap& PrefsUtil
+       settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kHeliumNoiseEnabled] =
+       settings_api::PrefType::kBoolean;
++  (*s_allowlist)[::prefs::kHeliumNoiseSensorLocationEnabled] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[::prefs::kHeliumNoiseSensorLocationLatitude] =
++      settings_api::PrefType::kNumber;
++  (*s_allowlist)[::prefs::kHeliumNoiseSensorLocationLongitude] =
++      settings_api::PrefType::kNumber;
++  (*s_allowlist)[::prefs::kHeliumNoiseSensorLocationAccuracy] =
++      settings_api::PrefType::kNumber;
++  (*s_allowlist)[::prefs::kHeliumNoiseSensorLocationTimezone] =
++      settings_api::PrefType::kString;
++  (*s_allowlist)[::prefs::kHeliumNoiseSensorLocationLocale] =
++      settings_api::PrefType::kString;
++  (*s_allowlist)[::prefs::kHeliumNoiseSensorLocationProfiles] =
++      settings_api::PrefType::kDictionary;
++  (*s_allowlist)[::prefs::kHeliumNoiseSensorLocationSelected] =
++      settings_api::PrefType::kString;
+ 
+ #if BUILDFLAG(ENABLE_COMPOSE)
+   (*s_allowlist)[prefs::kEnableProactiveNudge] =
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -2640,6 +2640,37 @@ void AddPrivacyStrings(content::WebUIDat
+       {"noiseExceptionsTitle", IDS_SETTINGS_NOISE_EXCEPTIONS_TITLE},
+       {"noiseCustomDescription", IDS_SETTINGS_NOISE_CUSTOM_DESCRIPTION},
+       {"noiseAllowOverridesTitle", IDS_SETTINGS_NOISE_ALLOW_OVERRIDES_TITLE},
++      {"noiseSensorTitle", IDS_SETTINGS_NOISE_SENSOR_TITLE},
++      {"noiseSensorProfileWriteFailed",
++       IDS_SETTINGS_NOISE_SENSOR_PROFILE_WRITE_FAILED},
++      {"noiseSensorProfileName", IDS_SETTINGS_NOISE_SENSOR_PROFILE_NAME},
++      {"noiseSensorProfileDuplicate", IDS_SETTINGS_NOISE_SENSOR_PROFILE_DUPLICATE},
++      {"noiseSensorLocationInvalid", IDS_SETTINGS_NOISE_SENSOR_LOCATION_INVALID},
++      {"noiseSensorProfileInvalid", IDS_SETTINGS_NOISE_SENSOR_PROFILE_INVALID},
++      {"noiseSensorToggleDescription",
++       IDS_SETTINGS_NOISE_SENSOR_TOGGLE_DESCRIPTION},
++      {"noiseSensorDescription", IDS_SETTINGS_NOISE_SENSOR_DESCRIPTION},
++      {"noiseSensorReloadNote", IDS_SETTINGS_NOISE_SENSOR_RELOAD_NOTE},
++      {"noiseSensorLocationNote", IDS_SETTINGS_NOISE_SENSOR_LOCATION_NOTE},
++      {"noiseSensorProfileLabel", IDS_SETTINGS_NOISE_SENSOR_PROFILE_LABEL},
++      {"noiseSensorProfileNoneLabel",
++       IDS_SETTINGS_NOISE_SENSOR_PROFILE_NONE_LABEL},
++      {"noiseSensorProfileAdd", IDS_SETTINGS_NOISE_SENSOR_PROFILE_ADD},
++      {"noiseSensorProfileUpdate", IDS_SETTINGS_NOISE_SENSOR_PROFILE_UPDATE},
++      {"noiseSensorProfileDelete", IDS_SETTINGS_NOISE_SENSOR_PROFILE_DELETE},
++      {"noiseSensorLatitudeLabel", IDS_SETTINGS_NOISE_SENSOR_LATITUDE_LABEL},
++      {"noiseSensorLongitudeLabel", IDS_SETTINGS_NOISE_SENSOR_LONGITUDE_LABEL},
++      {"noiseSensorAccuracyLabel", IDS_SETTINGS_NOISE_SENSOR_ACCURACY_LABEL},
++      {"noiseSensorTimezoneLabel", IDS_SETTINGS_NOISE_SENSOR_TIMEZONE_LABEL},
++      {"noiseSensorLocaleLabel", IDS_SETTINGS_NOISE_SENSOR_LOCALE_LABEL},
++      {"noiseSensorRegionNote", IDS_SETTINGS_NOISE_SENSOR_REGION_NOTE},
++      {"noiseSensorTimezoneInvalid", IDS_SETTINGS_NOISE_SENSOR_TIMEZONE_INVALID},
++      {"noiseSensorLocaleInvalid", IDS_SETTINGS_NOISE_SENSOR_LOCALE_INVALID},
++      {"noiseSensorRegionDefault", IDS_SETTINGS_NOISE_SENSOR_REGION_DEFAULT},
++      {"noiseSensorCoordinatesTitle", IDS_SETTINGS_NOISE_SENSOR_COORDINATES_TITLE},
++      {"noiseSensorRegionTitle", IDS_SETTINGS_NOISE_SENSOR_REGION_TITLE},
++      {"noiseSensorRegionHint", IDS_SETTINGS_NOISE_SENSOR_REGION_HINT},
++      {"noiseSensorRegionClear", IDS_SETTINGS_NOISE_SENSOR_REGION_CLEAR},
+       {"heliumServicesTitle", IDS_SETTINGS_HELIUM_SERVICES},
+       {"heliumServicesDescription", IDS_SETTINGS_HELIUM_SERVICES_DESCRIPTION},
+       {"heliumCrashReportingTitle",
