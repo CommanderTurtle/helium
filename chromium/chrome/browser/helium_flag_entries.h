@@ -57,6 +57,11 @@
      "Adds insignificant jitter to audio data to deceive AudioContext-based "
      "fingerprinting. Helium flag.",
      kOsAll, FEATURE_VALUE_TYPE(blink::features::kHeliumNoiseAudio)},
+    {helium::kHeliumNoiseSensorLocationCommandLine,
+     "[Helium Noise] Fixed location",
+     "Makes a saved location available to sites with location permission. "
+     "Helium flag.",
+     kOsAll, FEATURE_VALUE_TYPE(blink::features::kHeliumNoiseSensorLocation)},
     {helium::kHeliumNoiseCpuCoresCommandLine,
      "[Helium Noise] Randomize number of CPU cores",
      "Randomizes the number of cores returned by "
